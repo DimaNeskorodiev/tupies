@@ -45,7 +45,7 @@
       <button type="button" class="switch" role="switch" aria-checked="${!!r.enabled}" aria-label="${r.enabled?'Pause':'Enable'} ${name}" data-action="toggle-routine" data-id="${id}"></button>
       <p class="routine-preview">${e(r.prompt)}</p>
       <div class="routine-summary">
-        <span class="routine-result${needsAttention.has(status)?' needs-attention':''}">${result}${when}</span>
+        <span class="routine-result${needsAttention.has(status)?' needs-attention':''}" role="status" aria-atomic="true">${result}${when}</span>
         <span>${next}</span>${mode?`<span class="routine-mode">${mode}</span>`:''}
         ${r.missedRuns?`<span>${e(r.missedRuns)} skipped while offline</span>`:''}
         ${r.lastError?`<span class="routine-last-error">${e(r.lastError)}</span>`:''}
