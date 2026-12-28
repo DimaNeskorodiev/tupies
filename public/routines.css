@@ -143,6 +143,9 @@
   .routine-run-status { justify-self: start; }
   :is(#routine-form, #routine-template-form) .field { grid-template-columns: minmax(0,1fr); }
   :is(#routine-form, #routine-template-form) .field :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  /* iOS sizes native time pickers as content boxes. Stretch within the grid
+     so the control's own padding fits while keeping the platform picker. */
+  #routine-form :is(#routine-time, #routine-at) { width: auto; justify-self: stretch; }
 }
 @media (max-width: 390px) {
   .pearl-studio .routine-shortcuts button { padding: 8px; gap: 5px; }
