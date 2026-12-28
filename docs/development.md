@@ -3,6 +3,12 @@
 Saved action review is implemented in `lib/action-review.mjs` and the central `NativeEngine.approve` path. Test with `node --test test/action-review.test.mjs test/pearl-ui.test.mjs test/setup-tools.test.mjs`, then `test/browser-actions.test.mjs` separately and the complete release test runner. Keep both policy snapshots, exact browser identities, denied-call replay protection and Stop/resource barriers. Test only disposable workspaces; a source edit does not change the operational Engine.
 
 
+## Measuring long conversations
+
+Run `node scripts/measure-run.mjs 1 8 1` in the same Node environment on each revision. This exercises the real Engine and store with 32 synthetic reads over nine steps, excluding provider latency. `node scripts/eval-retrieval.mjs --k 4 --output /tmp/tupies-retrieval.json` reports manual and automatic history rankings separately on the same public labels, with negative queries and stale candidates retained. The labels are synthetic. Measure real quality independently.
+
+Use `node --test test/task-context.test.mjs test/read-context.test.mjs test/memory-refresh.test.mjs test/memory-quality.test.mjs test/retrieval-evaluation.test.mjs` for exact excerpts, version-pinned recovery, owner guidance, follow-ups, access boundaries and legacy policy. Preserve the context breakdown's calibrated sum.
+
 ## Engine candidate verification
 
 Maintainers can plan and explicitly run exported Engine candidates with `scripts/verify-engine-candidate.mjs`, a separately prepared pinned Docker image and a new local receipt. This is operator-only; no Engine tool gains Docker access. See [Tool workshop](tool-workshop.md#operator-container-verification-source-only) for clean-image preparation, exact CLI flags, isolation policy and the real-container CI acceptance procedure. Do not build the image from live data or treat protocol-fixture success as Linux/container validation.

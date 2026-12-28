@@ -41,3 +41,101 @@ test('explicit owner recall cannot read a third-party transcript and disabled Me
   const disabled=await fixture(t,async(request,index)=>{assert.ok(!request.tools.some(tool=>tool.name==='memory_refresh'));return index===1?{text:'',toolCalls:[call('refuse','launch budget')]}:{text:'Memory is disabled.',toolCalls:[]};},{memory:false});
   const result=await disabled.run('Refresh memory.');assert.equal(result.status,'completed');assert.equal(result.workRecords.find(record=>record.callId==='refuse').errorCode,'denied');
 });
+
+test('plan changes reach the provider without repeating the original reference or changing the cached prefix',async t=>{
+  const plan=status=>({id:status,name:'task_plan_set',arguments:{steps:[{id:'one',title:'Inspect polaris irrigation',status}]}});
+  const h=await fixture(t,async(_,index)=>index===1?{toolCalls:[plan('in_progress')]}:index===2?{toolCalls:[plan('completed')]}:{text:'Reviewed.',toolCalls:[]});
+  await h.tools.execute(h.bot,'brain_write',{path:'topics/polaris',content:'# Polaris irrigation\nUse amber valves.'});
+  await h.tools.execute(h.bot,'brain_write',{path:'topics/freight',content:'# Freight inventory\nAlways record crate weight.'});
+  const result=await h.run('Review freight inventory.');
+  assert.equal(result.status,'completed');
+  assert.equal(h.requests.length,3);
+  const reference=r=>r.messages.find(m=>m.content?.startsWith?.('<reference_data>')).content;
+  assert.match(reference(h.requests[0]),/crate weight/);
+  assert.doesNotMatch(reference(h.requests[0]),/amber valves/);
+  assert.equal(reference(h.requests[1]),reference(h.requests[0]));
+  assert.match(h.requests[1].turnContext,/amber valves/);
+  assert.doesNotMatch(h.requests[1].turnContext,/crate weight/);
+  assert.doesNotMatch(h.requests[2].turnContext,/amber valves/);
+});
+
+test('manual recall is highlighted on the next step only and remains in its exact tool reply',async t=>{
+  const h=await fixture(t,async(_,index)=>index===1?{toolCalls:[call('garden','polaris irrigation')]}:index===2?{toolCalls:[{id:'read',name:'memory_search',arguments:{query:'unrelated'}}]}:{text:'Reviewed.',toolCalls:[]});
+  await h.tools.execute(h.bot,'brain_write',{path:'topics/polaris',content:'# Polaris irrigation\nUse amber valves.'});
+  const result=await h.run('Review freight inventory.');
+  assert.equal(result.status,'completed');
+  assert.match(h.requests[1].turnContext,/amber valves/);
+  assert.doesNotMatch(h.requests[2].turnContext,/amber valves/);
+  assert.match(h.requests[2].messages.find(message=>message.tool_call_id==='garden').content,/amber valves/);
+});
+
+test('short acknowledgements follow the last concrete topic in this chat only and retain the prior speaker',async t=>{
+  const h=await fixture(t,async()=>({text:'Checked the referenced notes.',toolCalls:[]}));
+  await h.tools.execute(h.bot,'brain_write',{path:'topics/calendar',content:'# Meetings\nKeep appointments after 10 am.'});
+  await h.tools.execute(h.bot,'brain_write',{path:'topics/harbor',content:'# Harbor dredging\nUse survey chart 1188.'});
+  const botId=h.bot.id;
+  await h.store.mutate(state=>{
+    state.messages[botId]=[
+      {role:'user',runId:'past',id:'message_rule',content:'For the calendar, prefer a later start.',createdAt:'2026-03-10T10:00:00Z'},
+      {role:'user',runId:'ask',id:'message_request',content:'Підбери ранковий слот для дзвінка з партнером.',createdAt:'2026-03-11T10:00:00Z'},
+      {role:'user',runId:'yes',id:'message_yes',content:'Ок.',createdAt:'2026-03-11T10:01:00Z'},
+      {role:'user',id:'private',runId:'other',content:'Review harbor dredging.',sessionId:sessionIdFor(botId,'telegram:channel:person')},
+    ];
+  });
+  assert.equal((await h.run('Так, продовжуй.')).status,'completed');
+  const data=h.requests[0].messages.find(m=>m.content?.startsWith?.('<reference_data>')).content;
+  assert.match(data,/after 10 am/);
+  assert.match(data,/message_rule \(2026-03-10, user, Bot Chat\)/);
+  assert.doesNotMatch(data,/dredging|chart 1188/);
+  await h.run('Cobalt.');
+  assert.doesNotMatch(JSON.stringify(h.requests[1].messages.find(m=>m.content?.startsWith?.('<reference_data>'))),/after 10 am|chart 1188/);
+});
+
+test('owner direction can change the recall subject and introduce an older newly relevant fact',async t=>{
+  let ready,release;
+  const started=new Promise(resolve=>{ready=resolve;}),waiting=new Promise(resolve=>{release=resolve;});
+  const h=await fixture(t,async(_,index)=>{
+    if(index===1){ready();await waiting;}
+    return {text:'Reviewed.',toolCalls:[]};
+  });
+  await h.tools.execute(h.bot,'brain_write',{path:'topics/harbor',content:'# Harbor dredging\nUse survey chart 1188.'});
+  await h.store.mutate(state=>{state.memory[h.bot.id]=[
+    ...Array.from({length:48},(_,index)=>({key:'Book '+index,value:'Read later.',updatedAt:'2026-03-10'})),
+    {key:'Harbor',value:'Dredging is suspended in May.',updatedAt:'2025-02-01'},
+  ];});
+  const run=await h.engine.start(h.bot.id,'Check freight inventory.');
+  await started;
+  try {
+    await h.engine.steer(h.bot.id,{runId:run.id,remoteRunId:run.remoteRunId,clientUpdateId:'guidance_recall_001',text:'Also consider harbor dredging.'});
+  } finally {release();}
+  await h.engine.tasks.get(run.id);
+  assert.equal(h.store.state.runs[h.bot.id].status,'completed');
+  assert.doesNotMatch(JSON.stringify(h.requests[0].messages),/chart 1188|suspended in May/);
+  assert.match(h.requests[1].turnContext,/chart 1188/);assert.match(h.requests[1].turnContext,/suspended in May/);
+  assert.equal(h.requests[0].messages[0].content,h.requests[1].messages[0].content);
+});
+
+test('a summary refresh can deliver a newly available note even before any explicit memory_refresh',async t=>{
+  let summaries=0;
+  const h=await fixture(t,async request=>{
+    if(!request.tools?.length){
+      if(!summaries++)await h.tools.execute(h.bot,'brain_write',{path:'topics/docks',content:'# Harbor dredging\nUse chart 1722 before arrival.'});
+      return {text:'## Goal\nKeep the original harbor requirements.',toolCalls:[]};
+    }
+    return {text:'Reviewed.',toolCalls:[]};
+  });
+  await h.store.mutate(state=>{
+    state.connections.find(c=>c.id==='refresh_provider').contextWindow=32000;
+    state.conversations[h.bot.id]=Array.from({length:24},(_,i)=>[
+      {role:'user',content:'Old requirement '+i},{role:'assistant',content:'Earlier answer '+i+'r'.repeat(4800)},
+    ]).flat();
+  });
+  const result=await h.run('Review harbor dredging.');
+  assert.equal(result.status,'completed');
+  assert.ok(summaries>0);
+  assert.equal(result.memoryDiagnostics.reason,'compaction');
+  assert.equal(result.memoryDiagnostics.refreshes,0);
+  const next=h.requests.find(request=>request.tools?.length);
+  assert.doesNotMatch(JSON.stringify(next.messages),/chart 1722/);
+  assert.match(next.turnContext,/chart 1722/);
+});

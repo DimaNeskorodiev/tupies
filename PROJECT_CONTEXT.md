@@ -1,5 +1,10 @@
 # Tupies — project context
 
+## Long conversations and recall — 28 December 2026
+
+- New runs snapshot the history policy. `lib/focused-history.mjs` keeps recent and matching earlier passages after lane filtering. `lib/read-context.mjs` gives older successful reads a bounded model view with exact recovery via `work_records_read`. Never alter the canonical tool result or replay an action. Maximum context and legacy policies stay intact.
+- `lib/memory-language.mjs` centralizes multilingual ranking and follow-ups. Updated recall reaches the turn after a plan change, owner direction or compaction. Manual recall highlights once. The stable start-of-task reference stays separate. Task details show the last step's estimated categories and coverage. See [context](docs/context.md) and [memory](docs/memory.md).
+
 ## Faster checks and silent routine history — 28 December 2026
 
 - A successful check with no qualifying updates may finish as `skipped`. Its receipt and usage stay in history. Failure, cancellation, unanswered prompts and unfinished work keep their separate outcomes. See [Routines](docs/routines.md) for the switch, prompt compatibility and feed behavior.

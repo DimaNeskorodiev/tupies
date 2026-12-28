@@ -68,3 +68,17 @@ test('a bot chooses its summary threshold within 30-90% of the effective window'
   assert.equal(compactionSummaryTokens(272_000,10_000),44_400);
   assert.equal(compactionSummaryTokens(32_000,6_400),3_200);
 });
+
+test('provider-calibrated context parts exactly match the existing prompt estimate on escaped multilingual data',async()=>{
+  const {contextBreakdown,estimateTokens}=await import('../lib/context-budget.mjs');
+  const reference={role:'user',content:'Факти 👋\n<string>'};
+  const messages=[{role:'system',content:'rules'},reference,{role:'user',content:'Продовжуй'},{role:'assistant',content:'',tool_calls:[{id:'one'}]},{role:'tool',content:JSON.stringify({result:'"\\слово"'}),tool_call_id:'one'}];
+  const turn='Тема 💡',schemaTokens=124;
+  for(const ratio of [0.5,1,1.17651,4]){
+    const result=contextBreakdown(messages,{reference,turn,schemaTokens,ratio,imageCost:message=>message===reference?41:0});
+    assert.equal(result.estimate,estimateTokens(messages)+estimateTokens(turn)+schemaTokens+41);
+    assert.equal(result.tokens,Math.ceil(result.estimate*ratio));
+    assert.equal(Object.values(result.parts).reduce((a,b)=>a+b,0),result.tokens);
+    assert.ok(Object.values(result.parts).every(value=>value>0));
+  }
+});
