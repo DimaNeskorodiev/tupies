@@ -123,3 +123,29 @@ test('opt-in episodic notes preserve actual status, deduplicate concurrent phase
   for(let index=0;index<19;index++)assert.equal((await tools.recordEpisode({...context,runId:`run_${index}`},{status:'completed'})).saved,true);
   assert.equal((await tools.recordEpisode({...context,runId:'run_19'},{status:'completed'})).skipped,'daily-limit');
 });
+
+test('an older rule survives paraphrases, inflections and language switches in a crowded bot memory',()=>{
+  const noisy=Array.from({length:50},(_,i)=>({key:`Book ${i}`,value:'Перечитати роман',updatedAt:'2026-10-28'}));
+  const pin={key:'Always',value:'Keep invoices private.',pinned:true};
+  for(const [query,key,value] of [
+    ['Підбери ранковий слот для дзвінка з партнером.','Календар','Не став зустрічі раніше 10:00.'],
+    ['Перевір витрати для поїздки.','Travel','The trip budget is EUR 750.'],
+    ['Ustal termin spotkania.','Meetings','No meetings on Fridays.'],
+    ['Which deployment is live?','Реліз','Оновлення викладено тільки на тестовий сервер.'],
+    ['Какие предпочтения у клиента?','Customer','Prefers text over calls.'],
+  ]){
+    const rule={key,value,updatedAt:'2020-01-01'};
+    const ranked=coreMemorySelection([pin,rule,...noisy],{query,limit:2}).entries;
+    assert.deepEqual(ranked,[pin,rule],query);
+  }
+  assert.equal(coreMemorySelection([{key:'calendar',value:'Meeting at noon.'}],{query:'Debug a failed API tool call'}).diagnostics.relevant,0);
+});
+
+test('cross-chat recall uses the current message text after an in-place edit',()=>{
+  const bot={id:'fixture'},context={bot,sessionId:bot.id,runId:'new'},message={id:'first',runId:'earlier',role:'user',content:'cobalt orchard'};
+  const state={messages:{fixture:[message]}};
+  assert.equal(sessionSearch(state,context,{query:'orchard'}).results.length,1);
+  message.content='Changed to heliotrope.';
+  assert.equal(sessionSearch(state,context,{query:'orchard'}).results.length,0);
+  assert.equal(sessionSearch(state,context,{query:'heliotrope'}).results.length,1);
+});

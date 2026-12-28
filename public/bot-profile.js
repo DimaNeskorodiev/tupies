@@ -216,8 +216,19 @@ function taskEvidence(item,v){
   else if(verification?.coverage==='not_declared')label='No mechanical checks declared';
   const checked=label?`<small class="${verification?.passed===false?'bp-task-error':'bp-task-checks'}">${esc(label)}</small>`:'';
   const diagnostics=item.diagnostics,diagnosticRows=[];
-  if(diagnostics?.context){const c=diagnostics.context;diagnosticRows.push(`${Number(c.tokens)||0} estimated context tokens${Number.isFinite(c.effective)?` of ${c.effective.toLocaleString()} available`:''}.`);}
-  if(diagnostics?.memory){const m=diagnostics.memory;diagnosticRows.push(`Memory: ${Number(m.selected)||0} of ${Number(m.total)||0} facts selected; ${Number(m.omitted)||0} omitted. ${Number(m.refreshes)||0} recall passes.`);if(m.omittedPins?.length)diagnosticRows.push(`${m.omittedPins.length} pinned facts did not fit.`);if(m.truncated?.length)diagnosticRows.push(`${m.truncated.length} fact excerpts were shortened; full values remain in Memory.`);}
+  if(diagnostics?.context) {
+    const c=diagnostics.context;
+    diagnosticRows.push(`${Number(c.tokens)||0} estimated context tokens${Number.isFinite(c.effective)?` of ${c.effective.toLocaleString()} available`:''} in the last step.`);
+    if(c.parts) {
+      const labels={conversation:'Chat and history',results:'Tool results',reference:'Memory and references',schemas:'Tool definitions',system:'Instructions',step:'Step guidance',images:'Images'};
+      const parts=Object.entries(labels).filter(([id])=>Number.isFinite(c.parts[id])&&c.parts[id]>0)
+        .sort(([a],[b])=>c.parts[b]-c.parts[a]).map(([id,label])=>`${label} ${c.parts[id].toLocaleString()}`);
+      if(parts.length)diagnosticRows.push(parts.join(' · '));
+    }
+    if(c.history)diagnosticRows.push(`Earlier chat included ${Number(c.history.selected)||0} of ${Number(c.history.available)||0} text messages (${Number(c.history.partial)||0} shortened). The transcript is unchanged.`);
+    if(c.reads?.excerpted)diagnosticRows.push(`${plural(Number(c.reads.excerpted)||0,'older read')} shown as excerpts. The bot could look up the original results during this step.`);
+  }
+  if(diagnostics?.memory){const m=diagnostics.memory;diagnosticRows.push(`Memory: ${Number(m.selected)||0} of ${Number(m.total)||0} facts selected; ${Number(m.omitted)||0} omitted. ${Number(m.refreshes)||0} recall passes.`);if(Number.isFinite(m.historyCount))diagnosticRows.push(`Last recall found ${plural(Number(m.noteCount)||0,'note')} and ${plural(m.historyCount,'earlier message')}. Automatic refreshes ${Number(m.autoRefreshes)||0}.`);if(m.omittedPins?.length)diagnosticRows.push(`${m.omittedPins.length} pinned facts did not fit.`);if(m.truncated?.length)diagnosticRows.push(`${m.truncated.length} fact excerpts were shortened; full values remain in Memory.`);}
   if(diagnostics?.memoryReview){const m=diagnostics.memoryReview;diagnosticRows.push(`Memory review: ${m.status==='reviewed'?'checked':m.status==='capacity'?'suggestion limit reached':'unavailable'}; ${plural(Number(m.proposed)||0,'fact')} suggested for Learning.${m.guarded?' An unverified memory confirmation was corrected.':''}`);}
   if(diagnostics?.skillReview){const label={created:'Saved a reusable skill',suggested:'Suggested a skill in Learning',not_needed:'No new reusable skill needed',reviewing:'Review interrupted',unavailable:'Review unavailable or skipped'}[diagnostics.skillReview.status]||'Review unavailable';diagnosticRows.push(`Skill review: ${label}.`);}
   if(diagnostics?.compaction){const c=diagnostics.compaction;diagnosticRows.push(`Summary coverage: ${c.coverage?.complete===true?'complete within the selected sources':'partial; read original sources for missing details'}. ${Number(c.coverage?.summaryCalls)||0} summary calls.`);if(c.coverage?.mergeFailed)diagnosticRows.push('Summary merge failed; the handoff retains partial coverage.');}

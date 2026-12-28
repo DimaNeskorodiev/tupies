@@ -20,3 +20,12 @@ test('actual production retrieval runs on the public corpus without private-lane
   for(const result of [report.overall,...Object.values(report.bySource),report.factComparator.metrics])for(const name of ['precisionAtK','recallAtK','sourceCorrectness'])assert.ok(result[name].rate===null || result[name].rate>=0 && result[name].rate<=1);
   assert.ok(!JSON.stringify(report).includes('tupies-retrieval-'));assert.ok(report.sourceIdentities.every(item=>/^[a-f0-9]{64}$/.test(item.sha256)));
 });
+
+test('automatic history is evaluated separately from the manual search with the same public labels',async()=>{
+  const report=await runRetrievalEvaluation(),auto=report.automaticHistory;
+  assert.equal(auto.rows.length,report.rows.filter(row=>row.source==='history').length);
+  assert.equal(auto.metrics.excludedCandidates.count,0);
+  assert.equal(auto.metrics.recallAtK.count,auto.metrics.recallAtK.denominator);
+  assert.equal(auto.metrics.negativeQueryAbstention.rate,1);
+  assert.equal(auto.rows.find(row=>row.queryId==='city-correction').retrieved[0],'history_city_current');
+});
