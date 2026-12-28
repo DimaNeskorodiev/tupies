@@ -1810,7 +1810,13 @@ document.addEventListener('click',async event=>{
         el.disabled=true;
         const {run}=await api(`/api/routines/${encodeURIComponent(id)}/run`,{method:'POST',body:{}});
         await refresh();followRoutine(id,run?.id);
-        toast('Routine started.');break;
+        // The visible card already reports Running or its terminal result.
+        // Avoid stacking a stale start toast on top of short checks.
+        const current=data.routines.find(r=>r.id===id);
+        const liveCard=route().view==='routines'&&run?.id&&current?.lastRunId===run.id&&
+          [...document.querySelectorAll('[data-action="run-routine"]')].some(button=>button.dataset.id===id);
+        if(!liveCard&&!terminal.has(run?.status))toast('Routine started.');
+        break;
       }
       case 'starter':{const input=$('#message-input');input.value=el.dataset.text;input.focus();break;}
       case 'toggle-inspector':{const inspector=$('.bot-inspector');if(!inspector)break;if(phoneLayout()){openDialog('About your teammate',`<div class="room-details">${inspector.innerHTML}</div>`);const close=$('dialog [aria-label="Close bot details"]');if(close){close.dataset.action='close-dialog';}break;}const open=inspector.classList.toggle('open');if(open)inspector.focus();else $('.chat-more')?.focus();break;}

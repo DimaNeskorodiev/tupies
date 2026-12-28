@@ -396,6 +396,8 @@ test('a short manual run updates its card before normal polling, with exactly on
   assert.match(f.doc.querySelector('.routine-result').textContent,/Skipped/);
   assert.equal(f.doc.querySelector('[data-action=run-routine]').disabled,false);
   assert.deepEqual(f.requests.map(r=>r.method),['POST','GET']);
+  assert.equal(f.doc.querySelector('.routine-result').getAttribute('role'),'status');
+  assert.ok(!f.toasts.some(item=>item.message==='Routine started.'));
 });
 
 test('a recurring improvement draft explains the actual capabilities, starts paused and saves exact limits',async t=>{

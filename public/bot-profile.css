@@ -532,7 +532,7 @@ body.pearl-studio .bot-profile .bp-task-body small{font-size:12px;line-height:1.
 .bp-workshop-card p{font-size:13px;line-height:1.65;margin:10px 0;color:var(--ink)}
 .bp-workshop-card .secondary-button{margin-top:12px}
 .bp-workshop-source{max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;border-radius:12px;background:var(--pearl-soft,#edf1f6);font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;margin:16px 0}
-.bp-review{scroll-margin-block-start:124px;margin-bottom:16px}
+.bp-review{scroll-margin-block-start:calc(124px + env(safe-area-inset-top,0px));margin-bottom:16px}
 .bp-review>header,.bp-review li,.bp-review-schedule{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .bp-review>header h2,.bp-review .secondary-button{margin:0}
 .bp-review .secondary-button{min-height:40px;flex-shrink:0;max-width:100%;white-space:normal}
