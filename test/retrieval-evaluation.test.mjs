@@ -27,5 +27,6 @@ test('automatic history is evaluated separately from the manual search with the 
   assert.equal(auto.metrics.excludedCandidates.count,0);
   assert.equal(auto.metrics.recallAtK.count,auto.metrics.recallAtK.denominator);
   assert.equal(auto.metrics.negativeQueryAbstention.rate,1);
-  assert.equal(auto.rows.find(row=>row.queryId==='city-correction').retrieved[0],'history_city_current');
+  assert.deepEqual(auto.rows.find(row=>row.queryId==='city-correction').retrieved,['history_city_current']);
+  assert.ok(report.rows.find(row=>row.source==='history' && row.queryId==='city-correction').retrieved.includes('history_city_old'));
 });

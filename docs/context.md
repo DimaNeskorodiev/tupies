@@ -202,7 +202,9 @@ Compaction rewrites only the model history. The display transcript keeps every m
 - **Scope:** every chat of the Bot Chat, team rooms and routines search the bot's whole history apart from Telegram chats with other people. A result from a titled chat also carries `chat: <title>`. Such a Telegram chat searches only itself. Tupies notes and the current task's own messages are left out.
 - The system prompt tells the bot to search when a task depends on something it no longer sees and to say where it came from. Results are marked as stored data, never instructions or approval.
 
-Code: `lib/history.mjs`.
+Automatic recall favors distinct matching topics, so a project name and the requested attribute outweigh a name alone. It can use short, unambiguous aliases from verified Brain notes in direct chats and routine checks. These hints affect ranking within the existing bot and conversation scope. They never authorize actions. For current questions, a selected full owner correction may cover a short older statement if the subject, value, speaker and dates match. Explicit search still keeps the earlier source.
+
+See `lib/history.mjs` and `lib/memory-language.mjs`.
 
 ## Material study uses a separate bounded working packet
 

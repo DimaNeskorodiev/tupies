@@ -8,6 +8,8 @@
 
 ## Long conversations and recall — 28 December 2026
 
+- Automatic recall prefers multiple matching topics and recognizes explicit short owner corrections. Unambiguous titles and aliases on verified Brain notes can connect older facts and history in direct chats and scheduled checks. Manual history retains the original messages. The alias lookup stays local and adds no model calls.
+
 - New runs snapshot the history policy. `lib/focused-history.mjs` keeps recent and matching earlier passages after lane filtering. `lib/read-context.mjs` gives older successful reads a bounded model view with exact recovery via `work_records_read`. Never alter the canonical tool result or replay an action. Maximum context and legacy policies stay intact.
 - `lib/memory-language.mjs` centralizes multilingual ranking and follow-ups. Updated recall reaches the turn after a plan change, owner direction or compaction. Manual recall highlights once. The stable start-of-task reference stays separate. Task details show the last step's estimated categories and coverage. See [context](docs/context.md) and [memory](docs/memory.md).
 
