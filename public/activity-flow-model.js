@@ -4,8 +4,8 @@
   'use strict';
   const LIMITS={nodes:24,edges:40,events:160,calls:4,facts:12,preview:2000};
   const secretKey=/password|passwd|secret|token|authorization|credential|cookie|headers?|api.?key|private.?key|vault|account|email|phone|ssn|social.?security|id$|(?:^|[_-])id(?:$|[_-])/i;
-  const terminal=new Set(['completed','failed','cancelled','interrupted']);
-  const statusLabels={queued:'Getting ready',stopping:'Stopping',waiting_for_approval:'Waiting for approval',waiting_for_delegate:'Waiting for a teammate',waiting_for_input:'Waiting for your input',completed:'Task completed',failed:'Task failed',cancelled:'Task stopped',interrupted:'Task interrupted',remote:'Working on another engine',working_elsewhere:'Working on another engine',busy_elsewhere:'Working on another engine'};
+  const terminal=new Set(['completed','skipped','failed','cancelled','interrupted']);
+  const statusLabels={queued:'Getting ready',stopping:'Stopping',waiting_for_approval:'Waiting for approval',waiting_for_delegate:'Waiting for a teammate',waiting_for_input:'Waiting for your input',completed:'Task completed',skipped:'Skipped',failed:'Task failed',cancelled:'Task stopped',interrupted:'Task interrupted',remote:'Working on another engine',working_elsewhere:'Working on another engine',busy_elsewhere:'Working on another engine'};
   const hash=value=>{let result=2166136261;for(const character of String(value))result=Math.imul(result^character.charCodeAt(0),16777619);return result>>>0;};
   const plain=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
   function url(value) {

@@ -4,6 +4,19 @@ This page describes **autonomous-work-20261030**, which supersedes the earlier f
 
 A routine runs a self-contained task on its assigned bot. Ask a bot with Routines enabled to create or change one, or open **Routines** in the app. Bot-created routines and changes require approval of the exact configuration. A paused routine can still be started with **Run now**. Automatic schedules run only on the home engine while it is online; missed-run policy remains **once** or **skip**. Every scheduled occurrence starts a fresh run in the routine's own conversation lane, with the previous successful output supplied as background.
 
+## Choose what reaches your chat
+
+Open **Routines** from the navigation bar, a bot’s chat menu or its profile. Filter by bot, schedule, delivery mode or last result. **History** shows each outcome and the usage reported by the Engine that ran it.
+
+- **Watch a topic** prepares a daily public research task. Choose a bot with Web access and describe the changes you care about. It compares current observations with the last delivered result when available. The bot judges relevance and can spend tokens even when it sends nothing.
+- **Track a JSON feed** checks a small public HTTPS feed. Enter a list field such as `items`, or leave it blank for an array at the root. Choose a stable unique ID field. Use strings for large numeric IDs. The first run considers existing entries. Each batch contains up to 10 unseen IDs. Editing an item without changing its ID does not make it new. The optional bot filter applies after this check.
+
+Both templates open an editable draft for 08:00 daily. Check the time zone, sources and tools before saving. Without Web access the draft starts paused. A template grants no access. Keep secrets out of saved URLs.
+
+Turn on **Only message me about changes** to let a bot finish a successful check quietly. **Skipped** means nothing qualified for delivery. There is no final chat message, unread badge or completion push. A fresh observation and an explicit, complete no-update decision are required. A blank provider response, refused action, failed check or unfinished plan cannot serve as that decision. Technical failures stay visible. A time slot missed while the Engine was offline is counted separately.
+
+For older routines, Tupies recognizes some explicit instructions to stay silent when nothing changes. Set the switch yourself to override that interpretation. The current bot, model and reasoning settings still apply.
+
 ## Work until done
 
 **Advanced execution → Execution** defaults to **Work until done** (`limits.mode:"autonomous"`). The same default applies to ordinary chat tasks. Autonomous work has no lifetime time, model-turn or tool-call cap. Old numeric settings such as 30 minutes / 50 turns / 200 tool calls do not silently select a bounded run.
@@ -63,18 +76,17 @@ For a feed shaped as `{"items":[{"id":"release-1","title":"New release"}]}`, thi
     {"id": "fresh", "op": "select", "from": "parsed", "path": "items", "key": "id", "limit": 25}
   ],
   "skipIfEmpty": "fresh",
-  "context": "Assess the reliability, novelty and usefulness of these candidates: {{fresh}}",
-  "emptyReport": "No new items."
+  "context": "Assess the reliability, novelty and usefulness of {{fresh}}"
 }
 ```
 
 `example.com/feed.json` is a placeholder; replace it with an accessible JSON source that has the expected fields. The routine's normal `prompt` still specifies the real task, evidence requirements and destination. Fetch/read targets are fixed configuration, not templates chosen from source content. Public-network, private-path, tool-group and approval checks remain in the engine.
 
-In `mode:"agent"`, prepared data enters the ordinary agent loop as untrusted evidence. Use the model for assessing meaning, reliability and useful recommendations. With `skipIfEmpty`, no new items produces the configured short report without a model call. An HTTP error, malformed JSON or blocked source is a failure, not “nothing new.”
+In `mode:"agent"`, prepared data enters the ordinary agent loop as untrusted evidence. Use the model for assessing meaning, reliability and useful recommendations. With `skipIfEmpty`, an empty selection skips the model and ends as **Skipped**. Supply an explicit nonempty `emptyReport` to send a fixed status message instead. Turning on change-only delivery suppresses that report. An HTTP error, malformed JSON or blocked source fails the check.
 
 In `mode:"report"`, the engine renders `report`, such as `"New records: {{fresh}}"`, without a model or provider connection. Templates only insert bounded text/JSON from named results; they cannot execute expressions. Optional `savePath`, for example `"reports/releases.md"`, saves the final output through ordinary `workspace_write`. Strict policy and protected Git/automatic-execution paths still require approval of the exact path and bytes. An unchanged skipped run does not overwrite a previously saved report.
 
-Seen-item markers commit only after the entire task succeeds, including an optional report save. Failed analysis or saving does not consume the candidates. Items beyond `select.limit` remain eligible for later runs. The engine keeps up to 2000 recent key hashes per select step; this bounded cursor is not a permanent archive. Changing the saved workflow invalidates its cursor.
+Seen-item markers commit after a successful check and any required report save. A successful decision that new items are irrelevant also consumes their IDs. Failed analysis or saving does not consume the candidates. Items beyond `select.limit` remain eligible for later runs. The engine keeps up to 2000 recent key hashes per select step; this bounded cursor is not a permanent archive. Changing the saved workflow invalidates its cursor.
 
 Workflows allow up to 16 steps, 1000 source items and 100 selected items per select step, with 64 KiB of combined results. Oversize or truncated data fails instead of silently losing items. A JSON step referring to a saved script uses successful stdout when its path is empty. Fetch/read steps cannot select executable code or tools from source content. Open-ended research, changing page layouts, authentication and CAPTCHA still need the appropriate agent/browser workflow.
 

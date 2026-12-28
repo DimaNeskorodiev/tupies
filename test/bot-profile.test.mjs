@@ -154,7 +154,7 @@ function ui(t,{hash='#/bots/bot_atlas',tools,rich=false,brain=overview,workspace
   const show=async()=>{root.innerHTML=win.StudioBotProfile.render(ctx,'bot_atlas');win.StudioBotProfile.mount(ctx,'bot_atlas',root);await settled();};
   const click=async element=>{assert.ok(element,'missing element');element.dispatchEvent(new win.MouseEvent('click',{bubbles:true,cancelable:true}));await settled();};
   t.after(()=>win.close());
-  return {win,doc,ctx,data,requests,toasts,calls,state,root,show,click,$:selector=>doc.querySelector(selector),$$:selector=>[...doc.querySelectorAll(selector)],text:selector=>{const node=doc.querySelector(selector);if(!node)return undefined;const parts=[],walker=doc.createTreeWalker(node,4);while(walker.nextNode())parts.push(walker.currentNode.data);return parts.join(' ').replace(/\s+/g,' ').trim();}};
+  return {win,doc,ctx,data,runs,requests,toasts,calls,state,root,show,click,$:selector=>doc.querySelector(selector),$$:selector=>[...doc.querySelectorAll(selector)],text:selector=>{const node=doc.querySelector(selector);if(!node)return undefined;const parts=[],walker=doc.createTreeWalker(node,4);while(walker.nextNode())parts.push(walker.currentNode.data);return parts.join(' ').replace(/\s+/g,' ').trim();}};
 }
 
 test('profile tab focus and horizontal position survive asynchronous data and shell renders',async t=>{
@@ -240,6 +240,22 @@ test('recent tasks show what was asked, how it ended and what it cost, escaped',
   assert.match(rows[0].textContent,/Done/);assert.match(rows[0].textContent,/Draft the <launch> brief/);assert.match(rows[0].textContent,/Chat · 2h ago · 2 min · 1,500 tokens · 1 question/);
   assert.match(rows[1].textContent,/Failed/);assert.match(rows[1].textContent,/Routine · 2h ago · 4s/);assert.match(h.$('.bp-task-error').textContent,/The model provider is <unavailable>\./);
   assert.equal(h.doc.querySelector('.bp-tasks img,.bp-tasks script'),null);
+});
+
+test('the bot profile links to its schedules and shows quiet checks with the actual metered usage',async t=>{
+  const h=ui(t);
+  h.runs.unshift(
+    {id:'zero',task:'Check feed',source:'routine',status:'skipped',metering:{modelCalls:0,totalTokens:0}},
+    {id:'metered',task:'Check releases',source:'routine',status:'skipped',usage:{input_tokens:7},metering:{modelCalls:3,totalTokens:2050}},
+  );
+  await h.show();
+  assert.ok(h.$('[data-nav="/routines?bot=bot_atlas"]'));
+  const [zero,metered]=h.$$('.bp-tasks li');
+  for(const row of [zero,metered]){
+    assert.equal(row.querySelector('.bp-task-status').textContent,'Skipped');
+    assert.equal(row.querySelector('.bp-task-error,.fail'),null);
+  }
+  assert.match(zero.textContent,/0 model calls/);assert.match(metered.textContent,/2,050 tokens/);
 });
 
 test('run history and answers are served per bot and removed with the bot',async t=>{

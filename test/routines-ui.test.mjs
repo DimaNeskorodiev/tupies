@@ -6,6 +6,8 @@ import { JSDOM } from 'jsdom';
 import { validateRoutineWorkflow, prepareRoutineWorkflow } from '../lib/routine-workflow.mjs';
 
 const source=(await readFile(new URL('../public/app.js',import.meta.url),'utf8')).replace(/\nstart\(\);\s*$/,'\n');
+const routines=await readFile(new URL('../public/routines.js',import.meta.url),'utf8');
+const usage=await readFile(new URL('../public/run-usage.js',import.meta.url),'utf8');
 const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
 const workflow={version:1,mode:'agent',steps:[{id:'feed',op:'read',path:'feeds/items.json'},{id:'items',op:'json',from:'feed',path:'content'},{id:'newItems',op:'select',from:'items',key:'url',limit:25}],skipIfEmpty:'newItems',context:'Review {{newItems}}. <script>bad()</script>'};
 
@@ -15,16 +17,21 @@ function ui(t,{routine={},runs=[]}={}){
   win.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   win.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new win.Event('close'));};
   win.matchMedia=()=>({matches:false,addEventListener(){}});
+  vm.runInContext(routines,context,{filename:'routines.js'});
+  vm.runInContext(usage,context,{filename:'run-usage.js'});
   vm.runInContext(source,context,{filename:'app.js'});
   const saved={id:'routine_feed',name:'Feed digest',botId:'bot_atlas',prompt:'Review the new items.',schedule:{kind:'daily',time:'08:00'},timezone:'UTC',enabled:true,...routine};
-  const state={...JSON.parse(JSON.stringify({bots:[{id:'bot_atlas',name:'Atlas'}],routines:[saved],settings:{timezone:'UTC'}}))};
+  const state={...JSON.parse(JSON.stringify({bots:[{id:'bot_atlas',name:'Atlas',tools:['web','memory']},{id:'bot_scout',name:'Scout',tools:['workspace']}],routines:[saved],settings:{timezone:'UTC'}}))};
   win.fixture=state;win.requests=requests;win.toasts=toasts;win.runs=runs;win.apiState={};
   win.captureRequest=async(route,options={})=>{requests.push(JSON.parse(JSON.stringify({path:route,method:options.method||'GET',body:options.body})));if(win.apiState.error)throw new Error(win.apiState.error);return route.endsWith('/runs')?{data:runs}:{};};
   vm.runInContext(`data={...initialState,...fixture};auth={authenticated:true,csrf:'fixture'};
     api=captureRequest;
     refresh=async()=>true;toast=(message,error=false)=>toasts.push({message,error});`,context);
   t.after(()=>dom.window.close());
-  return {doc,win,requests,toasts,saved,run:code=>vm.runInContext(code,context),async submit(){doc.querySelector('form').dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));await flush();},async click(button){button.click();await flush();}};
+  return {doc,win,requests,toasts,saved,run:code=>vm.runInContext(code,context),
+    page(){doc.querySelector('#app').innerHTML='<main id="main-content"></main>';vm.runInContext('showPage()',context);},
+    change(selector,value){const input=doc.querySelector(selector);input.value=value;input.dispatchEvent(new win.Event('change',{bubbles:true}));},
+    async submit(){doc.querySelector('form').dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));await flush();},async click(button){button.click();await flush();}};
 }
 
 test('routine execution options stay collapsed and preserve saved limits and workflow bytes through form submission',async t=>{
@@ -135,7 +142,186 @@ test('the routine editor example executes through the native workflow adapter',a
 });
 
 test('blocked recovery reasons appear as plain text without offering Continue',async t=>{
-  const reason='Inspect the uncertain destination. <img src=x onerror=bad()>',f=ui(t,{runs:[{runId:'run_uncertain',status:'failed',startedAt:'2026-10-30T10:00:00Z',recovery:{status:'exhausted',reason}}]});
-  await f.run('routineHistory("routine_feed")');assert.equal(f.doc.querySelector('.routine-run-status').textContent,'Needs attention');assert.ok(f.doc.querySelector('.routine-run-error').textContent.includes(reason));
+  const reason='Inspect the uncertain destination. <img src=x onerror=bad()>',f=ui(t,{runs:[{runId:'run_uncertain',status:'failed',startedAt:'2026-10-30T10:00:00Z',error:reason,recovery:{status:'exhausted',reason}}]});
+  await f.run('routineHistory("routine_feed")');assert.equal(f.doc.querySelector('.routine-run-status').textContent,'Needs attention');assert.equal(f.doc.querySelectorAll('.routine-run-error').length,1);assert.ok(f.doc.querySelector('.routine-run-error').textContent.includes(reason));
   assert.equal(f.doc.querySelector('img'),null);assert.equal(f.doc.querySelector('[data-action=resume-routine]'),null);
+});
+
+test('bot and delivery filters survive refresh, keep the correct latest run and use no per-card requests',async t=>{
+  const f=ui(t,{routine:{lastRunStatus:'skipped',lastRunId:'run_old',lastRunAt:'2026-10-28T07:00:00Z',nextRunAt:'2026-10-29T08:00:00Z',notifyOnChange:true}});
+  f.run(`data.routines.push(
+    {...data.routines[0],id:'earlier',name:'Check first',lastRunId:'run_first',lastRunStatus:'failed',notifyOnChange:false,nextRunAt:'2026-10-29T05:30:00Z',lastError:'<img id="unsafe" onerror="bad()">'},
+    {...data.routines[0],id:'paused',name:'Paused check',lastRunId:'run_paused',lastRunStatus:'completed',botId:'bot_scout',enabled:false,notifyOnChange:false}
+  );data.runs.bot_atlas={id:'unrelated_chat',status:'running'};`);
+  f.page();
+  const names=()=>[...f.doc.querySelectorAll('.routine-card h3')].map(node=>node.textContent);
+  assert.deepEqual(names(),['Check first','Feed digest','Paused check']);
+  assert.match(f.doc.querySelector('.routine-last-error').textContent,/<img/);assert.equal(f.doc.querySelector('#unsafe'),null);
+  assert.equal(f.doc.querySelectorAll('.routine-result.needs-attention').length,1);
+  f.change('#routine-filter-bot','bot_atlas');f.change('#routine-filter-show','skipped');
+  assert.equal(f.win.location.hash,'#/routines?bot=bot_atlas&show=skipped');
+  assert.equal(f.doc.activeElement.id,'routine-filter-show');assert.deepEqual(names(),['Feed digest']);
+  f.run('showPage()');assert.deepEqual(names(),['Feed digest']);
+  assert.match(f.doc.querySelector('.routine-result').textContent,/Skipped/);
+  assert.equal(f.doc.querySelector('.routine-mode').textContent,'Changes only');
+  assert.equal(f.doc.querySelector('.routine-chat').dataset.nav,'/bot/bot_atlas');
+  assert.equal(f.doc.querySelector('.routine-result.needs-attention'),null);
+  f.change('#routine-filter-show','needs');assert.deepEqual(names(),['Check first']);
+  f.change('#routine-filter-show','paused');assert.deepEqual(names(),[]);
+  await f.click(f.doc.querySelector('[data-action=clear-routine-filters]'));
+  assert.equal(f.win.location.hash,'#/routines');assert.equal(names().length,3);
+  f.change('#routine-filter-show','changes');assert.deepEqual(names(),['Feed digest']);
+  f.run("data.runs.bot_atlas={id:'run_old',status:'waiting_for_approval'};showPage()");
+  assert.match(f.doc.querySelector('.routine-result.needs-attention').textContent,/Needs approval/);
+  assert.equal(f.requests.length,0);
+});
+
+test('the chat menu opens the bot’s own checks, including a scoped blank draft',async t=>{
+  const f=ui(t);f.run(`openMenu=(anchor,items)=>document.querySelector('#app').innerHTML=items;chatMenu(null,'bot_scout');`);
+  const target=f.doc.querySelector('[data-nav^="/routines"]').dataset.nav;
+  assert.equal(target,'/routines?bot=bot_scout');
+  f.win.history.replaceState(null,'','#'+target);f.page();
+  assert.equal(f.doc.querySelector('#routine-filter-bot').value,'bot_scout');
+  await f.click(f.doc.querySelector('[data-action=create-routine]'));
+  assert.equal(f.doc.querySelector('#routine-bot').value,'bot_scout');
+  assert.equal(f.requests.length,0);
+});
+
+test('workflow previews follow the edited source without echoing URL credentials or query values',t=>{
+  const f=ui(t);f.run('routineDialog(undefined,"bot_scout")');
+  const field=f.doc.querySelector('#routine-workflow'),source=f.doc.querySelector('[data-routine-preparation]'),tools=f.doc.querySelector('#routine-tools');
+  const set=value=>{field.value=value;field.dispatchEvent(new f.win.Event('input',{bubbles:true}));};
+  set(JSON.stringify({version:1,steps:[{id:'feed',op:'fetch',url:'https://demo:private@example.com/feed?token=private'}]}));
+  assert.match(tools.textContent,/needs Web/);assert.match(source.textContent,/example\.com\/feed/);assert.doesNotMatch(source.textContent,/private/);
+  set(JSON.stringify({version:1,steps:[{op:'fetch',url:{toString:null}}]}));assert.equal(source.hidden,true);
+  set('');assert.equal(source.hidden,true);assert.doesNotMatch(tools.textContent,/needs Web/);
+});
+
+test('a topic watch prepares editable instructions with the selected bot and quietly checks for changes',async t=>{
+  const f=ui(t);f.win.history.replaceState(null,'','#/routines?bot=bot_atlas');f.page();
+  await f.click(f.doc.querySelector('[data-template=topic]'));
+  assert.equal(f.doc.querySelector('#routine-bot').value,'bot_atlas');
+  assert.match(f.doc.querySelector('#routine-tools').textContent,/Web · Memory/);
+  f.doc.querySelector('#routine-topic').value='  Launches </textarea><script>alert()</script>  ';
+  await f.submit();
+  assert.ok(f.doc.querySelector('#routine-form'));
+  assert.equal(f.requests.length,0,'preparing a draft must not schedule a task or call a provider');
+  assert.equal(f.doc.querySelector('script'),null);
+  assert.equal(f.doc.querySelector('#routine-name').value,'Launches </textarea><script>alert()</script>');
+  assert.match(f.doc.querySelector('#routine-prompt').value,/Launches <\/textarea>/);
+  assert.equal(f.doc.querySelector('[name=notifyOnChange]').checked,true);
+  assert.match(f.doc.querySelector('#routine-delivery-help').textContent,/bot decides/);
+  f.doc.querySelector('#routine-prompt').value='Check announcements about rocket launches.';
+  f.doc.querySelector('#routine-time').value='09:15';
+  await f.submit();
+  const [{path,method,body}]=f.requests;
+  assert.equal(path,'/api/routines');assert.equal(method,'POST');
+  assert.equal(body.botId,'bot_atlas');assert.equal(body.prompt,'Check announcements about rocket launches.');
+  assert.deepEqual(body.schedule,{kind:'daily',time:'09:15'});assert.equal(body.notifyOnChange,true);
+  assert.equal(body.workflow,null);assert.equal(body.enabled,true);
+  assert.equal(Object.hasOwn(body,'requiresWeb'),false);assert.equal(Object.hasOwn(body,'tools'),false);
+});
+
+test('a bot lacking Web stays restricted and its draft starts paused',async t=>{
+  const f=ui(t);f.page();await f.click(f.doc.querySelector('[data-template=topic]'));
+  f.change('#routine-bot','bot_scout');assert.match(f.doc.querySelector('#routine-tools').textContent,/needs Web/);
+  f.doc.querySelector('#routine-topic').value='   ';await f.submit();
+  assert.match(f.doc.querySelector('.form-error').textContent,/Enter a topic/);
+  f.doc.querySelector('#routine-topic').value='Flight notices';await f.submit();
+  assert.equal(f.doc.querySelector('[name=enabled]').checked,false);
+  assert.equal(f.requests.length,0);
+  f.change('#routine-bot','bot_atlas');assert.doesNotMatch(f.doc.querySelector('#routine-tools').textContent,/needs Web/);
+  assert.equal(f.doc.querySelector('[name=enabled]').checked,false,'changing the bot cannot silently enable an edited draft');
+  await f.submit();assert.equal(f.requests[0].body.enabled,false);
+  assert.deepEqual(f.win.fixture.bots[1].tools,['workspace']);
+});
+
+test('a feed draft builds a fixed public read and a real item cursor without fetching anything during setup',async t=>{
+  const f=ui(t);f.page();await f.click(f.doc.querySelector('[data-template=feed]'));
+  f.change('#routine-bot','bot_atlas');
+  const url=f.doc.querySelector('#routine-url');
+  for(const unsafe of ['http://example.com/data','https://user:password@example.com/data','https://example.com/data#private']){
+    url.value=unsafe;await f.submit();assert.match(f.doc.querySelector('.form-error').textContent,/HTTPS URL/);
+    assert.ok(f.doc.querySelector('#routine-template-form'));assert.equal(f.requests.length,0);
+  }
+  url.value='https://example.com/feed.json';f.doc.querySelector('#routine-array').value='entries.list';f.doc.querySelector('#routine-key').value='link';
+  await f.submit();assert.equal(f.requests.length,0);
+  assert.equal(f.doc.querySelector('#routine-bot').value,'bot_atlas');
+  assert.match(f.doc.querySelector('[data-routine-preparation]').textContent,/example\.com\/feed\.json[\s\S]*no new items/);
+  const control=f.doc.querySelector('[name=notifyOnChange]');
+  assert.match(control.closest('label').textContent,/filter new items/);
+  assert.match(f.doc.querySelector('#routine-delivery-help').textContent,/each batch/);
+  await f.click(control);assert.match(f.doc.querySelector('#routine-delivery-help').textContent,/bot decides/);
+  await f.click(control);
+  await f.submit();const {body}=f.requests[0];assert.equal(f.requests.length,1);assert.equal(body.notifyOnChange,false);
+  const spec=validateRoutineWorkflow(body.workflow),calls=[];
+  const runFeed=(items,previousState)=>prepareRoutineWorkflow(spec,{previousState,callTool:async(name,args)=>{
+    calls.push({name,args});return {status:200,text:JSON.stringify({entries:{list:items}})};
+  }});
+  const first=await runFeed([{link:'one',title:'First'}]);
+  assert.equal(first.skip,false);assert.match(first.context,/First/);
+  assert.deepEqual(calls,[{name:'http_fetch',args:{url:'https://example.com/feed.json'}}]);
+  const unchanged=await runFeed([{link:'one',title:'Edited'}],first.state);
+  assert.equal(unchanged.skip,true,'same ID is not a new feed item');
+  const changed=await runFeed([{link:'one',title:'Edited'},{link:'two',title:'Next'}],first.state);
+  assert.equal(changed.skip,false);assert.match(changed.context,/Next/);assert.doesNotMatch(changed.context,/Edited/);
+  await assert.rejects(runFeed([{title:'Missing link'}],first.state),/missing/i);
+});
+
+test('the notification choice follows the actual workflow and preserves an explicit empty report',async t=>{
+  const f=ui(t,{routine:{notifyOnChange:true,workflow:{...workflow,mode:'report',emptyReport:'No new events.'}}});
+  f.run('routineDialog("routine_feed")');
+  const input=f.doc.querySelector('[name=notifyOnChange]'),text=f.doc.querySelector('[name=workflow]');
+  assert.equal(input.checked,true);assert.equal(input.disabled,false);
+  assert.match(f.doc.querySelector('#routine-delivery-help').textContent,/empty report/);
+  const change=value=>{text.value=JSON.stringify(value);text.dispatchEvent(new f.win.Event('input',{bubbles:true}));};
+  change({version:1,mode:'report',steps:[workflow.steps[0]]});
+  assert.equal(input.disabled,true);assert.equal(input.closest('label').hidden,true);
+  change({...workflow,mode:'report'});assert.equal(input.disabled,true);
+  assert.match(f.doc.querySelector('[data-routine-preparation]').textContent,/skips the model/);
+  change(f.saved.workflow);assert.equal(input.disabled,false);assert.equal(input.checked,true);
+  await f.click(input);await f.submit();
+  assert.equal(f.requests[0].body.notifyOnChange,false);assert.deepEqual(f.requests[0].body.workflow,f.saved.workflow);
+  f.run('routineDialog(undefined,"bot_atlas")');
+  assert.equal(f.doc.querySelector('[name=notifyOnChange]').checked,false);
+});
+
+test('history distinguishes a quiet result, a no-model check and a real failure with usage',async t=>{
+  const startedAt='2026-10-29T10:00:00Z';
+  const f=ui(t,{runs:[
+    {startedAt,status:'skipped',error:'Stale',resumeUnavailable:'Stale recovery',metering:{modelCalls:0,totalTokens:0},durationMs:1200},
+    {startedAt,status:'skipped',metering:{modelCalls:2,totalTokens:2400,durationMs:1200000,model:'fixture <img src=x>'}},
+    {startedAt,status:'failed',error:'The feed failed. <img src=x>'},
+    {startedAt,status:'no reply'},
+  ]});
+  await f.run('routineHistory("routine_feed")');
+  const rows=f.doc.querySelectorAll('.routine-runs li');
+  assert.deepEqual([...rows].map(row=>row.querySelector('.routine-run-status').textContent),['Skipped','Skipped','Failed','No reply']);
+  assert.match(rows[0].textContent,/0 model calls · 1 s/);assert.match(rows[0].textContent,/Nothing new. No message sent./);
+  assert.match(rows[1].textContent,/2\.4K tokens/);assert.match(rows[1].textContent,/20 min/);
+  for(const row of [rows[0],rows[1]])assert.equal(row.querySelector('.routine-run-error,.fail'),null);
+  assert.match(rows[2].querySelector('.routine-run-error').textContent,/The feed failed/);
+  assert.ok(rows[3].querySelector('.fail'));assert.equal(f.doc.querySelector('img'),null);
+  assert.equal(f.requests.length,1);assert.equal(f.requests[0].method,'GET');
+});
+
+test('a failed history request replaces the spinner with an inert, retryable error',async t=>{
+  const f=ui(t);f.win.apiState.error='Temporary issue <img src=x>';
+  await f.run('routineHistory("routine_feed")');
+  assert.equal(f.doc.querySelector('.rich-loading,img'),null);assert.match(f.doc.querySelector('.form-error').textContent,/Temporary issue/);
+  delete f.win.apiState.error;await f.click(f.doc.querySelector('dialog [data-action=routine-history]'));
+  assert.match(f.doc.querySelector('dialog').textContent,/No runs yet/);
+  assert.deepEqual(f.requests.map(item=>item.method),['GET','GET']);
+});
+
+test('a skipped check leaves chat quiet and reusable even with earlier activity or stale recovery fields',t=>{
+  const f=ui(t);f.win.history.replaceState(null,'','#/bot/bot_atlas');
+  f.doc.querySelector('#app').innerHTML='<div id="chat-thread"></div><form id="message-form" data-id="bot_atlas"><button class="send" disabled>Send</button></form>';
+  f.run(`activeBot='bot_atlas';data.connections=[{id:'p',status:'connected',defaultModel:'test'}];data.bots[0].connectionId='p';
+    chat={messages:[{id:'existing',role:'assistant',content:'Earlier reply'}],run:{id:'quiet',status:'skipped',source:'routine',partialOutput:'Draft only',events:[{type:'run.started'},{type:'tool.completed',tool:'http_fetch'}],recovery:{status:'retrying'}}};
+    renderThread(botById('bot_atlas'));`);
+  assert.equal(f.doc.querySelector('#chat-thread .run-status,.task-details,.run-activity,.partial-message,.thinking-block,[data-action=stop-run]'),null);
+  assert.equal(f.doc.querySelectorAll('.chat-message').length,1);assert.match(f.doc.querySelector('#chat-thread').textContent,/Earlier reply/);
+  assert.equal(f.doc.querySelector('.send').disabled,false);
+  assert.equal(f.run('botAttention(botById("bot_atlas"))'),'');assert.equal(f.run('liveLoopWanted()'),false);
 });

@@ -362,6 +362,15 @@ test('a quiet dashboard keeps direct teammate entry and one honest empty state',
   assert.ok(h.root.querySelector('.dash-activity [data-nav="/bots"]'));
 });
 
+test('a skipped check points to the bot’s quiet history without an alert or a chat link',async t=>{
+  const data=sample();data.routines[0].status='skipped';
+  const h=uiHarness(t,[{body:data,etag:'"v1"'}]);h.mount();await h.settle();
+  const row=h.root.querySelector('.dash-routine');
+  assert.match(row.querySelector('.dash-tone-neutral').textContent,/Skipped/);
+  assert.equal(row.querySelector('[data-nav]').dataset.nav,'/routines?bot=bot_atlas&show=skipped');
+  assert.equal(row.querySelector('.dash-tone-error,.dash-tone-warn'),null);
+});
+
 test('routine disclosure stays open and keeps keyboard focus during a live refresh',async t=>{
   const updated=sample();updated.routines[0].detail='A new result is ready.';
   const h=uiHarness(t,[{body:sample(),etag:'"v1"'},{body:updated,etag:'"v2"'}]);

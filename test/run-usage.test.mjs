@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { Store, HttpError } from '../lib/store.mjs';
-import { NativeEngine } from '../lib/engine.mjs';
+import { NativeEngine, runUsageSummary } from '../lib/engine.mjs';
 import { Providers } from '../lib/providers.mjs';
 import { usageCounts, safePricing, priceFor, callCostMicros, addModelCall, cachePercent, costUsd, usageSummary, sumSummaries } from '../lib/run-usage.mjs';
 import { markProviderFailure, providerFailure, quotaExhausted, quotaResetMs } from '../lib/provider-failure.mjs';
@@ -154,6 +154,9 @@ test('a task records normalized tokens, cache reuse and an estimate on the run, 
   assert.deepEqual([reply.usage.steps,reply.usage.toolCalls,reply.usage.modelCalls,reply.usage.inputTokens,reply.usage.cachedTokens,reply.usage.outputTokens,reply.usage.totalTokens,reply.usage.cachePercent,reply.usage.costSource,reply.usage.model,reply.usage.provider],[2,1,2,10_400,10_000,300,20_700,49,'catalog','cheap','openrouter']);
   // 10,400 fresh × $1/M + 10,000 cached × $0.10/M + 300 output × $2/M.
   assert.equal(reply.usage.costUsd,0.012);assert.ok(reply.usage.durationMs>=0);
+  assert.ok(reply.usage.timing.modelMs>=0 && reply.usage.timing.toolMs>=0);
+  assert.equal(reply.usage.timing.waitMs,0);
+  assert.ok(reply.usage.timing.modelMs+reply.usage.timing.toolMs<=reply.usage.durationMs+4);
   const history=f.store.state.runHistory[BOT][0];
   assert.equal(history.id,run.id);assert.deepEqual(history.metering,reply.usage);
   const log=await f.engine.engineLog.read({limit:50});
@@ -270,4 +273,12 @@ test('http_fetch names a script-rendered page once instead of returning a bare s
   assert.equal(page('<html><body><script>track()</script><p>Closed on Mondays.</p></body></html>').extraction.scriptRendered,undefined);
   assert.equal(page(`<html><body><script>track()</script><p>${'A real paragraph. '.repeat(600)}</p></body></html>`).extraction.scriptRendered,undefined);
   assert.equal(page(`<html><body><p>Hi</p>${'<span></span>'.repeat(1000)}</body></html>`).extraction.scriptRendered,undefined);
+});
+
+test('tool usage counts survive event rollover, without re-counting retained events',()=>{
+  const run={id:'sample',metering:{calls:1},events:[{type:'tool.completed'}]},state={runs:{[BOT]:run}};
+  const context={runId:run.id,bot:{id:BOT}},engine={store:{redactValue:value=>value}};
+  for(let i=0;i<350;i++)NativeEngine.prototype.recordEvent.call(engine,state,context,'tool.completed',{tool:'workspace_read'});
+  assert.equal(run.events.length,300);
+  assert.equal(runUsageSummary(run,state).toolCalls,351);
 });

@@ -57,7 +57,7 @@ test('deduplication marks only selected items after success; later batches are r
   const second=await prepareRoutineWorkflow(feed(),{callTool:adapter(items),previousState:first.state});
   assert.deepEqual(second.results.fresh,[items[2]]);assert.equal(second.state.seen.fresh.length,3);
   const third=await prepareRoutineWorkflow(feed(),{callTool:adapter(items),previousState:second.state});
-  assert.equal(third.skip,true);assert.equal(third.output,'No new items.');assert.deepEqual(third.results.fresh,[]);
+  assert.equal(third.skip,true);assert.equal(third.output,'');assert.deepEqual(third.results.fresh,[]);
   const repeatUncommitted=await prepareRoutineWorkflow(feed(),{callTool:adapter(items)});
   assert.deepEqual(repeatUncommitted.results.fresh,first.results.fresh,'without engine commit failed work is not consumed');
 });
@@ -106,7 +106,8 @@ test('cancellation before and after admitted I/O prevents further checkpoints or
 });
 
 test('failed HTTP responses, truncated reads and invalid JSON fail explicitly instead of consuming items',async()=>{
-  await assert.rejects(prepareRoutineWorkflow(feed(),{callTool:async()=>({...response(items),status:503})}),/successful text/);
+  for(const failure of [{status:503},{error:'Connection interrupted'},{truncated:true}])
+    await assert.rejects(prepareRoutineWorkflow(feed(),{callTool:async()=>({...response(items),...failure})}),/successful text/);
   await assert.rejects(prepareRoutineWorkflow({version:1,steps:[{id:'note',op:'read',path:'input.json'}]},{callTool:async()=>({content:'partial',truncated:true})}),/truncated/);
   await assert.rejects(prepareRoutineWorkflow(feed(),{callTool:async()=>({...response(items),text:'<html>challenge</html>'})}),/could not parse/);
   await assert.rejects(prepareRoutineWorkflow(feed(),{callTool:adapter([{title:'missing id'}])}),/Item key field is missing/);
@@ -172,4 +173,12 @@ test('saved cursor accepts only bounded engine-owned digests for known select st
   const spec=feed(),state={version:1,workflowDigest:workflowDigest(spec),seen:{fresh:['not-a-digest']}};
   await assert.rejects(prepareRoutineWorkflow(spec,{callTool:adapter(items),previousState:state}),/Saved seen state/);
   await assert.rejects(prepareRoutineWorkflow(spec,{callTool:adapter(items),previousState:{...state,seen:{other:[]}}}),/Unknown saved seen state field/);
+});
+
+test('empty arrays accompanied by an API failure and ambiguous numeric keys cannot silently consume a feed',async()=>{
+  for(const problem of [{ok:false},{error:'Maintenance'},{errors:['missing credentials']},{success:false},{status:'error'}])
+    await assert.rejects(prepareRoutineWorkflow(feed(),{callTool:async()=>({status:200,text:JSON.stringify({items:[],...problem})})}),/reported an error/);
+  await assert.rejects(prepareRoutineWorkflow(feed(),{callTool:adapter([{id:9007199254740992}])}),/large numeric item IDs/);
+  const large=await prepareRoutineWorkflow(feed(),{callTool:adapter([{id:'9007199254740992'},{id:'9007199254740993'}])});
+  assert.equal(large.results.fresh.length,2);
 });

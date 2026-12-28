@@ -1,0 +1,154 @@
+/* Schedules use the same surface and text tokens as the surrounding app. */
+.routine-toolbar, .routine-shortcuts, .routine-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.routine-toolbar { justify-content: space-between; margin: 0 0 18px; gap: 12px; }
+.routine-filters select {
+  max-width: 190px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  border: 1px solid var(--line);
+  background-color: var(--pearl-surface);
+  border-radius: 14px;
+}
+.routine-filters option { color: var(--ink); background: var(--pearl-solid); }
+.pearl-studio .routine-shortcuts button { min-height: 44px; padding: 9px 14px; white-space: normal; }
+.routine-shortcuts svg { color: var(--pearl-blue); }
+.routines-page .routine-list { grid-template-columns: minmax(0, 1fr); }
+.routines-page .routine-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "bot info toggle"
+    ". preview preview"
+    ". summary actions";
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 18px 22px 14px;
+  overflow-wrap: anywhere;
+}
+.routines-page .routine-chat {
+  grid-area: bot;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  border-radius: 50%;
+}
+.routines-page .routine-chat:hover { background: var(--pearl-blue-soft); }
+.routines-page .routine-chat .avatar { width: 48px; height: 48px; }
+.routines-page .routine-info { grid-area: info; }
+.routines-page .routine-info h3 { margin: 0; font-size: 17px; color: var(--ink); line-height: 1.35; }
+.routine-schedule { margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.routines-page .routine-card > .switch { grid-area: toggle; justify-self: end; }
+.routine-preview {
+  grid-area: preview;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.routine-summary {
+  grid-area: summary;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.routine-result { font-weight: 500; color: var(--ink); }
+.routine-mode, .routine-run-status.quiet {
+  border-radius: 12px;
+  background: var(--line);
+  color: var(--ink);
+  padding: 3px 8px;
+}
+.routine-result.needs-attention, .routine-last-error, .routine-runs .routine-run-error {
+  color: var(--ios-red, var(--pearl-amber));
+}
+.routine-last-error { flex-basis: 100%; }
+.routines-page .routine-actions { grid-area: actions; margin-left: 0; gap: 8px; }
+.pearl-studio .routine-actions .text-button { gap: 6px; min-height: 44px; padding: 0 6px; }
+.routine-actions .text-button svg { width: 16px; height: 16px; }
+.routines-page .info-banner { color: var(--muted); background: var(--pearl-soft); border-color: var(--line); font-size: 13px; }
+#routine-form #routine-prompt { field-sizing: content; min-height: 7rem; max-height: 12rem; }
+.routine-delivery [data-routine-preparation] { white-space: pre-line; }
+.routine-delivery {
+  display: grid;
+  gap: 5px;
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--pearl-soft);
+  overflow-wrap: anywhere;
+}
+.routine-delivery .checkbox-field { margin: 0; min-height: 44px; gap: 12px; color: var(--ink); font-size: 14px; }
+.routine-delivery [hidden] { display: none; }
+.routine-delivery small { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.routine-runs { grid-template-columns: minmax(0,1fr); }
+.routine-runs li { border-color: var(--line); }
+.routine-runs li > div { min-width: 0; }
+.routine-runs strong { font-size: 14px; color: var(--ink); }
+.routine-runs p, .routine-runs small { font-size: 13px; color: var(--muted); }
+.routine-runs .run-usage { margin: 0; }
+.routine-run-status { padding: 5px 10px; font-size: 12px; background: var(--line); color: var(--ink); }
+.routine-run-status.ok { color: var(--pearl-blue); background: var(--pearl-blue-soft); }
+.routine-run-status.fail { color: var(--ios-red, var(--pearl-amber)); background: var(--ios-red-soft, var(--pearl-amber-soft)); }
+
+@media (max-width: 1020px) {
+  .routines-page .routine-card {
+    grid-template-columns: 48px minmax(0, 1fr) 44px;
+    grid-template-areas:
+      "bot info toggle"
+      "preview preview preview"
+      "summary summary summary"
+      "actions actions actions";
+    padding: 16px 18px 8px;
+    gap: 10px 12px;
+  }
+  .routines-page .routine-actions {
+    justify-content: space-between;
+    gap: 2px;
+    border-top: 1px solid var(--line);
+  }
+  .routine-toolbar { display: grid; grid-template-columns: minmax(0,1fr); }
+  .routine-filters, .routine-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .routine-shortcuts { align-items: stretch; }
+  .routine-filters select { width: 100%; max-width: none; }
+  .pearl-studio .routine-actions .text-button { padding: 0 3px; }
+}
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .routine-filters select { font-size: max(16px,1rem); }
+  .routine-schedule, .routine-summary, .routine-delivery small, .routine-runs p, .routine-runs small { font-size: var(--phone-caption,13px); }
+  .routine-preview, .routine-delivery .checkbox-field, .routine-runs strong { font-size: var(--phone-secondary,15px); }
+  .routine-preview { -webkit-line-clamp: 3; }
+  .routine-runs li { display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .routine-run-status { justify-self: start; }
+  :is(#routine-form, #routine-template-form) .field { grid-template-columns: minmax(0,1fr); }
+  :is(#routine-form, #routine-template-form) .field :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 390px) {
+  .pearl-studio .routine-shortcuts button { padding: 8px; gap: 5px; }
+  .routine-filters { grid-template-columns: minmax(0,.84fr) minmax(0,1.16fr); }
+  .routine-filters select { padding: 6px; }
+  .routines-page .routine-card { gap: 9px; padding: 14px 12px 6px; }
+  .pearl-studio .routine-actions .text-button { gap: 4px; }
+  .routine-actions .text-button svg { display: none; }
+}

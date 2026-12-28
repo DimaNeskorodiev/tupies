@@ -1,5 +1,12 @@
 # Tupies — project context
 
+## Faster checks and silent routine history — 28 December 2026
+
+- A successful check with no qualifying updates may finish as `skipped`. Its receipt and usage stay in history. Failure, cancellation, unanswered prompts and unfinished work keep their separate outcomes. See [Routines](docs/routines.md) for the switch, prompt compatibility and feed behavior.
+- Routines has bot and status filters, entry points in bot chat and profile, editable topic and JSON feed drafts, and usage details. The Engine serves all UI changes. No native build or provider, model, effort or permission changes are required.
+- The Engine batches adjacent progress writes from the same parallel reads and commits one model transition at a time. Cached chat and Mission bytes are reused only after checking the stored structure and values, including old messages edited in place. The atomic file format, rollback bytes, side-effect barriers and Engine sync boundaries remain unchanged.
+- See [development](docs/development.md) for two reproducible offline measurements. Large assigned action lists can be narrowed to one schema. Retained results support literal search and targeted JSON fields. Whole source retention remains bounded. See [tool use](docs/tool-use.md) and [usage](docs/context.md).
+
 ## Version & updates page, redesigned — 26 November 2026 (source only, not installed or released)
 
 Branch `feature/updates-page-redesign` from `main` `0ac7bd6`. Details: [docs/releases.md](docs/releases.md#in-the-app-settings--version--updates).

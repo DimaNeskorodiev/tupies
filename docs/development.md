@@ -61,6 +61,14 @@ Skip the copy when `.env` already exists; do not overwrite the owner's local con
 
 First run against an empty data directory prints a bootstrap token for choosing the workspace password. Existing state uses the existing workspace password. Provider keys/account tokens are configured in Tupies, never in source or documentation.
 
+### Measuring run overhead
+
+- `node scripts/measure-run.mjs 32 3 8` exercises four model steps and twelve reads against a disposable store with about 32 MiB of synthetic history, including 8 MiB in the active chat. It counts durable commits and serialized bytes and verifies the final on-disk bytes against the complete in-memory snapshot. Set the last argument to 0 for mostly unrelated history.
+- `node scripts/measure-lookup.mjs` looks up one release in a synthetic 48-action catalog and a large JSON payload. A deterministic reader uses targeted views when available and sequential paging otherwise. The result and the single simulated service call are asserted. Input token counts use the Engine’s estimator. Neither script uses a real provider or predicts billed usage.
+- `node --test test/state-encoding.test.mjs test/engine-parallel.test.mjs test/result-search.test.mjs test/routine-delivery.test.mjs` covers snapshot parity, durable read barriers, targeted retrieval and quiet delivery. Use `scripts/verify-runtime.mjs` for the separate crash, backup and recovery checks.
+
+### Workspace ownership
+
 Only one process may own a data directory; a second engine refuses to start while the first one's `control.sock` answers. `npm run pair` (add `-- --engine` for an engine link) asks the running engine for a pairing link through that socket. Check active tasks before stopping a development instance. A restart invalidates browser sessions and interrupts unfinished work without replaying actions.
 
 For owner-operated headless linking, `node scripts/link-engine.mjs connect --confirm` reads one exact trusted engine link from stdin. `node scripts/link-engine.mjs disconnect --confirm` deliberately unlinks the engine and suspends copied automation/subscription ownership. Both use the same private same-user socket and normal sync methods as the UI, including idle checks, protocol validation and TLS pinning. Set the existing absolute `STUDIO_DATA_DIR`; never put a pairing secret in command arguments or shell history. The command prints only confirmation, never the link or credentials. An uncertain response requires inspecting connection status before retrying.

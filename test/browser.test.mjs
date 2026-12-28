@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -20,6 +21,15 @@ const alive=pid=>{try {process.kill(pid,0);return true;} catch {return false;}};
 async function connect(port,target) {
   return new Promise(resolve=>{const request=http.request({host:'127.0.0.1',port,method:'CONNECT',path:target});request.on('connect',response=>{response.socket?.destroy();resolve(response.statusCode);});request.on('error',error=>resolve(error.message));request.end();});
 }
+
+test('a reused proxy socket has just one set of lifecycle listeners and is removed on close',async()=>{
+  const proxy=new EgressProxy(),socket=new EventEmitter();
+  for(let i=0;i<30;i++)proxy.track(socket);
+  assert.equal(proxy.sockets.size,1);
+  assert.equal(socket.listenerCount('close'),1);assert.equal(socket.listenerCount('error'),1);
+  socket.emit('close');assert.equal(proxy.sockets.size,0);
+  await proxy.close();
+});
 
 test('the egress proxy applies http_fetch rules: HTTPS on 443 to public addresses only, checked after DNS',async t=>{
   const answers={'public.example':[{address:'93.184.215.14',family:4}],'rebind.example':[{address:'93.184.215.14',family:4},{address:'10.0.0.8',family:4}],'metadata.example':[{address:'169.254.169.254',family:4}]};

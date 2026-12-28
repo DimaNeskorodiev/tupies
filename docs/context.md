@@ -167,6 +167,8 @@ The chat shows the summary as one quiet line under a finished reply (for example
 
 A routine that finishes without any model call (a report-mode workflow of script, fetch, read and JSON steps) still gets a summary, with `modelCalls: 0`, zero tokens and its duration, so the chat can say "0 model calls". A task that simply has no meter has no summary. Script runs started by the owner from the app involve no model and record no usage.
 
+For fresh tasks with complete timing information, expand usage to see time in main model requests, tool batches, input or teammate waits and other work. Parallel reads count once in wall time. Model and tool intervals include their own dispatch and accounting. Other time includes preparation, persistence, retry delays and final checks. These figures are approximate, independent of provider billing and absent for older or resumed work without full coverage. Stored result reads are a subset of tool calls.
+
 ## Owner controls
 
 - **Settings › Models › provider › Advanced endpoint settings › Context window (tokens):** for local or compatible services that run a model with a smaller context than it supports (for example Ollama's `num_ctx`). Ollama does not report its window, so set it there. Without a setting, local connections assume 32K.
