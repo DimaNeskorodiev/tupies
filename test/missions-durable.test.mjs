@@ -63,7 +63,12 @@ test('real Mission timer frees its slot and wakes the same run exactly once',asy
  const created=await h.create('Wait for a saved timer, then give the requested answer.');
  await until(()=>h.store.state.runs[BOT]?.missionSuspended);const runId=h.store.state.runs[BOT].id;
  assert.equal(isActive(h.store.state.runs[BOT]),false);assert.equal(calls,2);
- await delay(40);await h.engine.tick();await h.settled();
+ // The flag becomes visible before the suspension has finished saving. A tick
+ // cannot wake this run until its previous task has actually released the slot.
+ const wakeAt=h.store.state.missions[created.mission.id].waitCondition.nextWakeAt;
+ assert.ok(Number.isFinite(wakeAt));
+ await until(()=>!h.engine.tasks.has(runId) && Date.now()>=wakeAt);
+ await h.engine.tick();await h.settled();
  assert.equal(h.store.state.runs[BOT].id,runId);assert.equal(h.store.state.missions[created.mission.id].outcome,'achieved');assert.equal(calls,3);
  await h.engine.tick();assert.equal(calls,3);assert.equal(h.store.state.missions[created.mission.id].waitHistory.length,1);
 });
