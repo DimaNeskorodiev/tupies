@@ -139,3 +139,37 @@ test('a summary refresh can deliver a newly available note even before any expli
   assert.doesNotMatch(JSON.stringify(next.messages),/chart 1722/);
   assert.match(next.turnContext,/chart 1722/);
 });
+
+test('a named Brain alias can find an older decision and core fact in this bot without an extra inference',async t=>{
+  const h=await fixture(t,async()=>({text:'Reviewed.',toolCalls:[]}));
+  await h.tools.execute(h.bot,'brain_write',{path:'topics/Borealis',aliases:['Крижана зірка'],content:'Project notebook.'});
+  await h.store.mutate(state=>{
+    const others=Array.from({length:50},(_,i)=>({key:'Book '+i,value:'Reading list.',updatedAt:'2026-03-02'}));
+    state.memory[h.bot.id]=[...others,{key:'Borealis',value:'Keep the burnt orange cover.',updatedAt:'2020-01-01'}];
+    state.messages[h.bot.id]=[
+      {id:'older',runId:'past',role:'user',sessionId:h.bot.id+'--chat-abc',source:'chat',content:'Borealis uses a felt sleeve.',createdAt:'2025-01-01T10:00:00Z'},
+      {id:'foreign',runId:'another',role:'user',sessionId:sessionIdFor(h.bot.id,'telegram:other'),content:'Borealis PRIVATE-SLEEVE.',createdAt:'2026-01-01T10:00:00Z'},
+    ];
+  });
+  const result=await h.run('Підготуй матеріали для «Крижана зірка».');
+  assert.equal(result.status,'completed',result.error);assert.equal(h.requests.length,1);
+  const reference=h.requests[0].messages.find(message=>message.content?.startsWith?.('<reference_data>')).content;
+  assert.match(reference,/burnt orange cover/);assert.match(reference,/felt sleeve/);assert.doesNotMatch(reference,/PRIVATE-SLEEVE/);
+  assert.equal(result.memoryDiagnostics.topicHints,1);
+});
+
+test('named topic hints require an exact unique title or alias, never a body match or shared label',async t=>{
+  const h=await fixture(t,async()=>({text:'ok',toolCalls:[]}));
+  const recall=async query=>(await h.tools.recall(h.bot,{query,topicHints:true})).topicHints || [];
+  const note=(path,aliases,content='Simple text about the shoreline.')=>h.tools.execute(h.bot,'brain_write',{path:'topics/'+path,aliases,content});
+  await note('Clementine',['Мідна хвиля','Shore Map']);
+  assert.deepEqual(await recall('Мідна хвиля'),['clementine','shore','map']);
+  assert.deepEqual(await recall('Мідна'),[]);
+  assert.deepEqual(await recall('Coastal shoreline'),[]);
+  await note('Bluebell',['Мідна хвиля']);
+  assert.deepEqual(await recall('Мідна хвиля'),[]);
+  assert.deepEqual(await recall('Clementine'),['shore','map']);
+  assert.deepEqual((await h.tools.recall(h.bot,{query:'Clementine'})).topicHints,undefined);
+  await note('Almanac',['<data>','https://example.test/','secret=bad','0101','Table A']);
+  assert.deepEqual(await recall('Almanac'),['table']);
+});

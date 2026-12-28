@@ -11,7 +11,7 @@ Run `node --test test/improvement-report.test.mjs test/improvement-routine.test.
 
 Run `node scripts/measure-run.mjs 1 8 1` in the same Node environment on each revision. This exercises the real Engine and store with 32 synthetic reads over nine steps, excluding provider latency. `node scripts/eval-retrieval.mjs --k 4 --output /tmp/tupies-retrieval.json` reports manual and automatic history rankings separately on the same public labels, with negative queries and stale candidates retained. The labels are synthetic. Measure real quality independently.
 
-Use `node --test test/task-context.test.mjs test/read-context.test.mjs test/memory-refresh.test.mjs test/memory-quality.test.mjs test/retrieval-evaluation.test.mjs` for exact excerpts, version-pinned recovery, owner guidance, follow-ups, access boundaries and legacy policy. Preserve the context breakdown's calibrated sum.
+Use `node --test test/task-context.test.mjs test/read-context.test.mjs test/memory-refresh.test.mjs test/memory-quality.test.mjs test/history-corrections.test.mjs test/retrieval-evaluation.test.mjs` for exact excerpts, version-pinned recovery, owner guidance, follow-ups, access boundaries and legacy policy. Preserve the context breakdown's calibrated sum.
 
 ## Engine candidate verification
 
