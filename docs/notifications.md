@@ -1,5 +1,7 @@
 # iPhone notifications
 
+A routine with terminal status `skipped` has no final reply or delivery event. It does not create an unread badge or a completion push. A failed or interrupted check still uses the normal alert path. Approval requests during work remain independent.
+
 **Alerts stopped, approvals and both Apple environments — 19 November 2026, source only (branch `fix/notifications-20261119`, not installed).**
 
 *Why alerts stopped.* From 16 November the owner's iPhone ran a Release-configuration build (`APS_ENVIRONMENT=production`) and registered a production push token. The home server's only key is the Sandbox-only "Tupies iPhone Sandbox" key with `STUDIO_APNS_ENVIRONMENT=sandbox`. Every reply, routine and question was skipped as `environment_mismatch` before it reached the outbox, so nothing failed visibly: the last alert left the VPS on 16 November at 12:38 UTC. Only the phone's own Settings → Notifications line mentioned the mismatch.

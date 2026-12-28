@@ -60,9 +60,18 @@
     const row=(label,value)=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
     const priced=Number.isFinite(usage.costUsd);
     const note=priced?SOURCES[usage.costSource] || 'Estimated cost.':usage.costSource==='subscription'?SOURCES.subscription:whole(usage.totalTokens)?'No price is known for this model, so no cost is shown.':'The provider did not report token usage for this task.';
+    const timing=usage.timing,showTiming=timing && Number.isFinite(usage.durationMs) && usage.durationMs>=1000 &&
+      [timing.modelMs,timing.toolMs,timing.waitMs].every(ms=>Number.isFinite(ms) && ms>=0) &&
+      timing.modelMs+timing.toolMs+timing.waitMs<=usage.durationMs+4;
+    const timeRow=(label,ms)=>ms>0?row(label,ms<1000?'<1 s':duration(ms)):'';
     const rows=[
       whole(usage.toolCalls)?row('Tool calls',String(whole(usage.toolCalls))):'',
+      whole(timing?.resultReads)?row('Stored result reads',String(whole(timing.resultReads))):'',
       row('Model calls',String(whole(usage.modelCalls))),
+      showTiming?timeRow('Model time',timing.modelMs):'',
+      showTiming?timeRow('Tool time',timing.toolMs):'',
+      showTiming?timeRow('Waiting for input or teammates',timing.waitMs):'',
+      showTiming?timeRow('Other time',usage.durationMs-timing.modelMs-timing.toolMs-timing.waitMs):'',
       row('New input',`${tokens(usage.inputTokens)} tokens`),
       row('Cached input',`${tokens(usage.cachedTokens)} tokens`),
       whole(usage.cacheWriteTokens)?row('Cache writes',`${tokens(usage.cacheWriteTokens)} tokens`):'',

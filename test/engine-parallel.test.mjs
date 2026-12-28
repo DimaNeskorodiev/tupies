@@ -104,3 +104,24 @@ test('parallel reads cannot exceed the per-task tool-call budget',async t=>{
   assert.equal(executed,60);assert.match(current(store).error,/tool-call limit/);
   assert.equal(current(store).events.filter(event=>event.type==='tool.started').length,60);
 });
+
+test('four reads share progress commits while every dispatch has an on-disk reservation and a complete receipt',async t=>{
+  const calls=Array.from({length:4},(_,i)=>call('check-'+i,'workspace_read',{path:'fixture-'+i+'.txt'}));
+  const {engine,store}=await fixture(t,calls);
+  let commits=0;
+  store.onCommit(()=>commits++);
+  const reservations=[];
+  engine.tools.execute=async(_bot,_name,args)=>{
+    const run=JSON.parse(await fs.readFile(store.file,'utf8')).runs.bot_atlas;
+    reservations.push(Object.values(run.resourceJournal.operations).filter(row=>row.kind==='tool:workspace_read' && row.dispatchedAt!==undefined).length);
+    return {path:args.path,content:'ready'};
+  };
+  const task=await engine.start('bot_atlas','Compare four test files.');
+  await engine.tasks.get(task.id);
+  const run=JSON.parse(await fs.readFile(store.file,'utf8')).runs.bot_atlas;
+  assert.equal(run.status,'completed');
+  assert.deepEqual(reservations,[4,4,4,4]);
+  assert.deepEqual(run.workRecords.map(row=>row.callId),calls.map(item=>item.id));
+  assert.equal(run.events.filter(row=>row.type==='tool.completed').length,4);
+  assert.ok(commits<=40,'Expected bounded read progress writes, observed '+commits);
+});

@@ -67,3 +67,14 @@ test('work that used no model says so, with no token rows or price note',()=>{
   // A record claiming zero calls but real tokens is not a zero-model record.
   assert.equal(footer({modelCalls:0,totalTokens:12}),'');assert.equal(footer({modelCalls:0,totalTokens:0,inputTokens:5}),'');
 });
+
+test('time details separate concurrent tool wall time, waits and result reads, omitting impossible or legacy timing',()=>{
+  const base={steps:3,toolCalls:4,modelCalls:3,totalTokens:1000,durationMs:80000};
+  const timing={modelMs:60000,toolMs:12000,waitMs:7500,resultReads:2};
+  const html=footer({...base,timing});
+  assert.match(html,/Model time<\/dt><dd>1 min/);assert.match(html,/Tool time<\/dt><dd>12 s/);
+  assert.match(html,/Waiting for input or teammates<\/dt><dd>8 s/);
+  assert.match(html,/Other time<\/dt><dd>&lt;1 s/);assert.match(html,/Stored result reads<\/dt><dd>2/);
+  for(const sample of [undefined,{}, {...timing,toolMs:NaN},{...timing,modelMs:95000},{...timing,waitMs:-1}])
+    assert.doesNotMatch(footer({...base,timing:sample}),/Model time|Tool time|Waiting for input or teammates|Other time/);
+});

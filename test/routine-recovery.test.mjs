@@ -175,7 +175,7 @@ test('bounded-routine preparation reaches inference, commits seen items only aft
   assert.equal(done.status,'completed',done.error);assert.equal(reads,1,'completed preparation is restored rather than reissued');
   assert.equal(f.store.state.routineRuntime[ROUTINE].workflowState.seen.fresh.length,1);assert.equal(f.requests.length,2);
   const next=await settled(f.engine,f.store,await f.engine.runRoutine(ROUTINE));
-  assert.equal(next.status,'completed',next.error);assert.equal(next.output,'No new items.');assert.equal(f.requests.length,2,'unchanged candidates require no inference');assert.equal(reads,2);
+  assert.equal(next.status,'skipped',next.error);assert.equal(next.output,undefined);assert.equal(next.skipReason,'no_new_items');assert.equal(f.requests.length,2,'unchanged candidates require no inference');assert.equal(reads,2);
 });
 
 test('deterministic routine report runs with no provider connection',async t=>{

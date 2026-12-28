@@ -15,7 +15,7 @@
   };
   const KINDS={pdf:'pdf',doc:'doc',docx:'doc',xls:'sheet',xlsx:'sheet',csv:'csv',ppt:'slides',pptx:'slides',md:'text',markdown:'text',txt:'text',json:'data',png:'image',jpg:'image',jpeg:'image',webp:'image',gif:'image'};
   const FILE_GLYPH={pdf:'pdf',doc:'doc',sheet:'sheet',csv:'sheet',slides:'slides',text:'doc',data:'data',image:'image',other:'page'};
-  const ROUTINE_STATUS={completed:['Completed','ok'],failed:['Failed','error'],needs_input:['Needs input','warn'],running:['Running','active'],scheduled:['Scheduled','neutral'],paused:['Paused','neutral'],cancelled:['Stopped','neutral'],interrupted:['Interrupted','neutral'],ran:['Ran','neutral']};
+  const ROUTINE_STATUS={completed:['Completed','ok'],skipped:['Skipped','neutral'],failed:['Failed','error'],needs_input:['Needs input','warn'],running:['Running','active'],scheduled:['Scheduled','neutral'],paused:['Paused','neutral'],cancelled:['Stopped','neutral'],interrupted:['Interrupted','neutral'],ran:['Ran','neutral']};
   const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const hash=value=>{let h=2166136261;for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);return (h>>>0).toString(36);};
   const keyOf=(...parts)=>parts.join('-').toLowerCase().replace(/[^a-z0-9_-]+/g,'-').slice(0,80);
@@ -149,10 +149,11 @@
     const e=ctx.esc,items=cache?.routines || [];
     const row=item=>{
       const [label,tone]=ROUTINE_STATUS[item.status] || ROUTINE_STATUS.ran,bot=ctx.botById(item.botId),name=bot?.name || item.botName || 'A bot';
+      const target=item.status==='skipped'?`/routines?bot=${encodeURIComponent(item.botId)}&show=skipped`:item.nav;
       const last=item.lastRunAt?dayTime(ctx,item.lastRunAt):'Not run yet',next=item.enabled?item.nextRunAt?`Next ${until(ctx,item.nextRunAt)}`:'':'Paused';
       const files=Array.isArray(item.files) && item.files.length?item.files.map(file=>file.name).join(', '):'';
       const detail=[item.detail || (files?`Created ${files}`:''),next].filter(Boolean).join(' · ');
-      return `<article class="dash-row dash-routine">${`<span class="dash-mark dash-mark-routine">${ctx.icon('routine')}</span>`}<div class="dash-row-body"><div class="dash-row-top"><strong>${e(item.name)}</strong>${badge(label,tone)}</div><p class="dash-row-meta">${e(name)} · ${e(last)}</p>${detail?`<p class="dash-row-detail">${e(detail)}</p>`:''}</div><div class="dash-row-actions"><button type="button" class="${item.status==='needs_input'?'accent-button':'secondary-button'} dash-small" data-nav="${e(item.nav)}">${item.status==='needs_input'?'Reply':'Open chat'}${svg(glyphs.arrow)}</button></div></article>`;
+      return `<article class="dash-row dash-routine">${`<span class="dash-mark dash-mark-routine">${ctx.icon('routine')}</span>`}<div class="dash-row-body"><div class="dash-row-top"><strong>${e(item.name)}</strong>${badge(label,tone)}</div><p class="dash-row-meta">${e(name)} · ${e(last)}</p>${detail?`<p class="dash-row-detail">${e(detail)}</p>`:''}</div><div class="dash-row-actions"><button type="button" class="${item.status==='needs_input'?'accent-button':'secondary-button'} dash-small" data-nav="${e(target)}">${item.status==='needs_input'?'Reply':item.status==='skipped'?'View checks':'Open chat'}${svg(glyphs.arrow)}</button></div></article>`;
     };
     const body=!cache?skeleton(1):items.length?`<div class="dash-list">${items.map(row).join('')}</div>`:empty(ctx.icon('routine'),'No routines yet','Schedule a recurring task and its latest results will appear here.','<button type="button" class="text-button" data-nav="/routines">Set up a routine</button>');
     return `<details class="pearl-advanced dash-routine-disclosure" data-dash-disclosure="routines"${routinesOpen?' open':''}><summary data-dash-focus="routines">${head(ctx,'routines',ctx.icon('routine'),'Routine updates','Latest results from your routines.',items.length)}</summary><div class="dash-routine-content">${body}</div></details>`;
