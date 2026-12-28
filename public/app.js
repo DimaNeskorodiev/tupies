@@ -1534,6 +1534,36 @@ function routineRunMarkup(run){
     ${!quiet&&run.resumeUnavailable&&run.resumeUnavailable!==run.error&&!recovery?`<p class="routine-run-error">${esc(run.resumeUnavailable)}</p>`:''}
     ${usage||''}</div></li>`;
 }
+// A manual check can finish before the next page poll. Read just its receipt,
+// never resubmit it. An open history sheet pauses page polling, so follow its
+// running row without replacing other rows, open usage details or focus.
+function followRoutine(id,runId,row=null){
+  if(!runId)return;
+  const generation=sendSessionGeneration,hash=location.hash,delays=[600,1500,3500],dialog=row?.closest('dialog');
+  const sameView=()=>generation===sendSessionGeneration&&auth?.authenticated&&location.hash===hash&&
+    (dialog?dialog.isConnected&&dialog.open:!$('dialog'));
+  const visible=()=>sameView()&&(row?row.isConnected:
+    route().view==='routines'&&data.routines.some(r=>r.id===id&&r.lastRunId===runId&&!terminal.has(r.lastRunStatus)));
+  async function check(){
+    if(!visible())return;
+    if(document.hidden){if(row)setTimeout(check,8000);return;}
+    try{
+      const history=await api(`/api/routines/${encodeURIComponent(id)}/runs`);
+      if(!visible())return;
+      const run=history.data?.find(item=>item.runId===runId);
+      if(!run)return;
+      if(terminal.has(run.status)){
+        if(row)row.outerHTML=routineRunMarkup(run);
+        const current=()=>sameView()&&route().view==='routines'&&!document.hidden&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
+        if(current()&&await refresh(false,{current})){updateSidebar();showPage();}
+        return;
+      }
+    }catch{ /* The ordinary page poll remains available after a transient failure. */ }
+    if(visible()&&(row||delays.length))setTimeout(check,delays.shift()||10000);
+  }
+  if(visible())setTimeout(check,delays.shift());
+}
+
 async function routineHistory(id){const r=data.routines.find(item=>item.id===id);if(!r)return;openDialog(`${r.name} · history`,'<p class="rich-loading">Loading runs…</p>');
   const loadingDialog=$('dialog');let result;
   try{result=await api(`/api/routines/${encodeURIComponent(id)}/runs`);}
@@ -1543,7 +1573,10 @@ async function routineHistory(id){const r=data.routines.find(item=>item.id===id)
   }
   const runs=result.data||[];
   if($('dialog')!==loadingDialog||!loadingDialog?.open)return;
-  openDialog(`${r.name} · history`,`<p class="modal-subtitle">${esc(scheduleLabel(r))}${r.enabled&&r.nextRunAt?` · next ${esc(whenLabel(r.nextRunAt))}`:''}${result.missedRuns?` · ${esc(result.missedRuns)} skipped while Tupies was offline`:''}</p>${runs.length?`<ul class="routine-runs">${runs.map(routineRunMarkup).join('')}</ul>`:'<div class="section-empty"><p>No runs yet.</p></div>'}<div class="modal-footer"><button class="primary-button" data-action="close-dialog">Done</button></div>`);}
+  openDialog(`${r.name} · history`,`<p class="modal-subtitle">${esc(scheduleLabel(r))}${r.enabled&&r.nextRunAt?` · next ${esc(whenLabel(r.nextRunAt))}`:''}${result.missedRuns?` · ${esc(result.missedRuns)} skipped while Tupies was offline`:''}</p>${runs.length?`<ul class="routine-runs">${runs.map(routineRunMarkup).join('')}</ul>`:'<div class="section-empty"><p>No runs yet.</p></div>'}<div class="modal-footer"><button class="primary-button" data-action="close-dialog">Done</button></div>`);
+  const rows=document.querySelectorAll('dialog[open] .routine-runs > li');
+  runs.forEach((run,i)=>{if(run.status==='running'&&rows[i])followRoutine(id,run.runId,rows[i]);});
+}
 function importDialog(){importedSkillFiles=null;openDialog('Import a skill',`<p class="modal-subtitle">Import a Hermes-compatible SKILL.md. Assign it in a bot’s settings.</p><form id="skill-form"><label class="secondary-button upload-label" for="skill-file">${icon('upload')}Choose SKILL.md</label> <label class="secondary-button upload-label" for="skill-folder">${icon('book')}Choose a skill folder</label><input class="file-input" id="skill-folder" type="file" webkitdirectory directory multiple><p class="subtle-label import-file-summary" id="import-file-summary"></p><input class="file-input" id="skill-file" type="file" accept=".md,.txt,text/markdown,text/plain"><div class="field"><label for="skill-content">Or paste your skill</label><textarea class="code-input" id="skill-content" name="content" maxlength="100000" placeholder="---&#10;name: weekly-review&#10;description: Turn project notes into a useful weekly review.&#10;---&#10;&#10;# Weekly review&#10;&#10;Start with outcomes, then open questions and next steps." required></textarea><small>Instructions and support files stay together. Bots can read assigned references and request approval before running a skill script.</small></div>${modalFooter('Import skill')}</form>`,{wide:true});}
 async function viewSkill(id){const s=data.skills.find(s=>s.id===id);const result=await api(`/api/skills/${encodeURIComponent(id)}`);openDialog(s?.title||s?.name||'Skill',`<p class="modal-subtitle">${esc(s?.description||'A reusable playbook for your bots.')}</p>${window.StudioSkills?.metadata?.(result,studioContext())||''}<pre class="skill-source">${esc(result.content||'')}</pre>${result.resourceCount?`<p class="modal-subtitle">${esc(result.resourceCount)} resource files available to assigned bots. Script execution requires approval.</p><pre class="skill-source skill-file-list">${esc((result.files||[]).join('\n'))}</pre>`:''}<div class="modal-footer"><button class="danger-button" data-action="delete-skill" data-id="${esc(id)}">Remove skill</button><button class="secondary-button" data-action="copy-skill" data-id="${esc(id)}">${icon('copy')}Copy SKILL.md</button><button class="secondary-button" data-action="export-skill" data-id="${esc(id)}">${icon('file')}Download package</button><button class="primary-button" data-action="close-dialog">Done</button></div>`,{wide:true});}
 function confirmDelete(kind,id){const endpoint={bot:'bots',routine:'routines',skill:'skills',room:'rooms',connection:'connections',integration:'integrations',channel:'channels'}[kind];const title=kind==='bot'?botById(id)?.name:kind==='connection'?connectionById(id)?.name:data[endpoint].find(x=>x.id===id)?.name;openDialog(`Remove ${title||kind}?`,`<p class="modal-subtitle">${kind==='bot'?'This removes the bot, its conversations, memory and routines from Tupies. Saved workspace files remain on this engine. This cannot be undone.':kind==='connection'?'Assign another provider to its bots first. This removes the saved provider and its encrypted credentials.':kind==='integration'?'This removes the integration and its encrypted credentials. Assigned bots will no longer have access to its tools.':kind==='channel'?'This pauses message intake and removes the saved Telegram channel and encrypted token. The Telegram bot account itself is kept.':kind==='room'?'This removes the room and its Tupies message history. Member bots and their individual chats are kept.':kind==='skill'?'This removes this skill from your workspace library and unassigns it from every bot. Download its package first if you want to keep a copy.': 'This removes the routine from Tupies. Runs already recorded stay in the bot’s chat.'}</p><p class="form-error" role="alert"></p><div class="modal-footer"><button class="secondary-button" data-action="close-dialog">Keep it</button><button class="danger-button" data-action="confirm-delete" data-kind="${kind}" data-id="${esc(id)}">Remove ${kind}</button></div>`);}
@@ -1773,7 +1806,12 @@ document.addEventListener('click',async event=>{
       case 'test-connection':testConnectionDialog(id);break;
       case 'toggle-routine':{const routine=data.routines.find(r=>r.id===id);el.disabled=true;await api(`/api/routines/${encodeURIComponent(id)}`,{method:'PATCH',body:{enabled:!routine.enabled}});await refresh();toast(routine.enabled?'Routine paused.':'Routine scheduled.');break;}
       case 'routine-history':await routineHistory(id);break;
-      case 'run-routine':el.disabled=true;await api(`/api/routines/${encodeURIComponent(id)}/run`,{method:'POST',body:{}});await refresh();toast('Routine started. Check its history for the result.');break;
+      case 'run-routine':{
+        el.disabled=true;
+        const {run}=await api(`/api/routines/${encodeURIComponent(id)}/run`,{method:'POST',body:{}});
+        await refresh();followRoutine(id,run?.id);
+        toast('Routine started.');break;
+      }
       case 'starter':{const input=$('#message-input');input.value=el.dataset.text;input.focus();break;}
       case 'toggle-inspector':{const inspector=$('.bot-inspector');if(!inspector)break;if(phoneLayout()){openDialog('About your teammate',`<div class="room-details">${inspector.innerHTML}</div>`);const close=$('dialog [aria-label="Close bot details"]');if(close){close.dataset.action='close-dialog';}break;}const open=inspector.classList.toggle('open');if(open)inspector.focus();else $('.chat-more')?.focus();break;}
       case 'send-direction':await sendDirectionFromComposer(id);break;

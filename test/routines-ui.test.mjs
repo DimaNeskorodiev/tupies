@@ -325,3 +325,75 @@ test('a skipped check leaves chat quiet and reusable even with earlier activity 
   assert.equal(f.doc.querySelector('.send').disabled,false);
   assert.equal(f.run('botAttention(botById("bot_atlas"))'),'');assert.equal(f.run('liveLoopWanted()'),false);
 });
+
+function scheduleChecks(f){
+  const checks=[];
+  Object.defineProperty(f.doc,'hidden',{value:false,configurable:true});
+  f.win.setTimeout=(fn,ms)=>{checks.push({fn,ms});return checks.length;};
+  return checks;
+}
+
+test('Run now follows only the admitted run with three bounded reads and no repeated dispatch',async t=>{
+  const f=ui(t,{routine:{lastRunId:'new',lastRunStatus:'running'},runs:[{runId:'new',status:'running'}]});
+  const checks=scheduleChecks(f);
+  f.page();
+  assert.ok(f.doc.querySelector('[data-action=run-routine]').disabled);
+  f.run("followRoutine('routine_feed','different')");
+  assert.equal(checks.length,0);
+  f.run("followRoutine('routine_feed','new')");
+  for(const ms of [600,1500,3500]){
+    const check=checks.shift();
+    assert.equal(check.ms,ms);
+    await check.fn();
+  }
+  assert.equal(checks.length,0);assert.equal(f.requests.length,3);
+  assert.ok(f.requests.every(r=>r.path==='/api/routines/routine_feed/runs'&&r.method==='GET'));
+  f.run("followRoutine('routine_feed','new')");
+  f.run("data.routines[0].lastRunId='another'");await checks.shift().fn();
+  assert.equal(f.requests.length,3);
+});
+
+test('open routine history replaces only the running row and keeps other rows intact',async t=>{
+  const runs=[{runId:'new',status:'running',startedAt:'2026-10-30T10:00:00Z'},{runId:'past',status:'completed',startedAt:'2026-10-29T10:00:00Z'}];
+  const f=ui(t,{runs}),checks=scheduleChecks(f);
+  await f.run('routineHistory("routine_feed")');
+  const dialog=f.doc.querySelector('dialog'),previous=dialog.querySelector('.routine-runs > li:last-child');
+  assert.match(dialog.textContent,/Running/);
+  runs[0]={...runs[0],status:'skipped',metering:{modelCalls:0}};
+  const check=checks.find(x=>x.ms===600);assert.ok(check);
+  await check.fn();
+  assert.equal(f.doc.querySelector('dialog'),dialog);
+  assert.equal(dialog.querySelector('.routine-runs > li:last-child'),previous);
+  assert.match(dialog.textContent,/Skipped/);assert.match(dialog.textContent,/0 model calls/);
+  assert.equal(f.requests.length,2);
+  assert.ok(f.requests.every(row=>row.method==='GET'));
+});
+
+test('a late status read cannot replace another sheet or a new workspace session',async t=>{
+  const f=ui(t,{runs:[{runId:'new',status:'running',startedAt:'2026-10-30T10:00:00Z'}]}),checks=scheduleChecks(f);
+  await f.run('routineHistory("routine_feed")');
+  let done;
+  f.win.waitForUpdate=new Promise(resolve=>{done=resolve;});
+  f.run('api=()=>waitForUpdate;refresh=async()=>{throw new Error("should not refresh");}');
+  const pending=checks.find(x=>x.ms===600).fn();
+  f.run('openDialog("Another view","<p>Keep this view.</p>");sendSessionGeneration++');
+  done({data:[{runId:'new',status:'completed',preview:'Not visible'}]});await pending;
+  assert.match(f.doc.querySelector('dialog').textContent,/Keep this view/);
+  assert.doesNotMatch(f.doc.body.textContent,/Not visible/);
+  assert.equal(checks.filter(x=>x.ms===1500).length,0);
+});
+
+test('a short manual run updates its card before normal polling, with exactly one POST',async t=>{
+  const f=ui(t,{runs:[{runId:'new',status:'skipped'}]}),checks=scheduleChecks(f);
+  f.page();
+  f.run(`
+    api=async(path,options)=>{const response=await captureRequest(path,options);return path.endsWith('/run')?{run:{id:'new'}}:response;};
+    refresh=async()=>{Object.assign(data.routines[0],{lastRunId:'new',lastRunStatus:requests.length===1?'running':'skipped'});showPage();return true;};
+  `);
+  await f.click(f.doc.querySelector('[data-action=run-routine]'));
+  assert.ok(f.doc.querySelector('[data-action=run-routine]').disabled);
+  await checks.find(x=>x.ms===600).fn();
+  assert.match(f.doc.querySelector('.routine-result').textContent,/Skipped/);
+  assert.equal(f.doc.querySelector('[data-action=run-routine]').disabled,false);
+  assert.deepEqual(f.requests.map(r=>r.method),['POST','GET']);
+});

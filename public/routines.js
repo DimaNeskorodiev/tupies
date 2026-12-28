@@ -7,6 +7,7 @@
     waiting_for_input:'Needs input',waiting_for_approval:'Needs approval',waiting_for_delegate:'Waiting for teammate',
   };
   const statusLabel=status=>Object.hasOwn(labels,status)?labels[status]:status;
+  const busy=new Set(['queued','running','recovering','stopping','waiting_for_input','waiting_for_approval','waiting_for_delegate']);
   const needsAttention=new Set(['failed','interrupted','unknown','waiting_for_input','waiting_for_approval']);
   const views={
     all:['All checks',()=>true],
@@ -34,7 +35,7 @@
     const mode=changes?r.workflow?.skipIfEmpty?'New items only':'Changes only':'';
     const portrait=ctx.avatar(bot||{},'small',`routine-${r.id}`);
     const mark=bot?`<button type="button" class="routine-chat" data-nav="/bot/${e(encodeURIComponent(bot.id))}" aria-label="Chat with ${e(bot.name)}" title="Open chat">${portrait}</button>`:portrait;
-    const button=(action,label,glyph,aria)=>`<button type="button" class="text-button" data-action="${action}" data-id="${id}" aria-label="${aria}">${icon(glyph)}${label}</button>`;
+    const button=(action,label,glyph,aria,disabled=false)=>`<button type="button" class="text-button" data-action="${action}" data-id="${id}" aria-label="${aria}"${disabled?' disabled':''}>${icon(glyph)}${label}</button>`;
     return `<article class="routine-card glass-card" aria-label="${name}">
       ${mark}
       <div class="routine-info">
@@ -50,7 +51,7 @@
         ${r.lastError?`<span class="routine-last-error">${e(r.lastError)}</span>`:''}
       </div>
       <div class="routine-actions">
-        ${button('run-routine','Run now','play',`Run ${name} now`)}
+        ${button('run-routine','Run now','play',`Run ${name} now`,busy.has(status))}
         ${button('routine-history','History','clock',`${name} history`)}
         ${button('edit-routine','Edit','edit',`Edit ${name}`)}
       </div>
