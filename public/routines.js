@@ -110,13 +110,18 @@
   }
 
   function bindBot(ctx,form,requiresWeb){
+    let review=false;
     const select=form.elements.botId,summary=form.querySelector('#routine-tools');
     const draw=()=>{
       const bot=ctx.botById(select.value),tools=bot?.tools||[],notes=[];
       if(bot?.enabled===false)notes.push('This bot is paused.');
+      if(review){
+        if(!bot||!tools.includes('engine_workshop'))notes.push('Choose a bot with Engine workshop enabled.');
+        else notes.push('Engine workshop enabled. This review can inspect product source and propose a local change.');
+      }
       if(requiresWeb&&!bot)notes.push('Choose a bot with Web access.');
       if(requiresWeb&&bot&&!tools.includes('web'))notes.push('This check needs Web. Choose another bot or enable Web in this bot’s settings.');
-      if(bot){
+      if(bot&&!review){
         const capabilities=[['web','Web'],['workspace','Files'],['memory','Memory'],['skills','Skills'],['integrations','Integrations'],['browser','Browser']].filter(([key])=>tools.includes(key)).map(([,label])=>label);
         const more=tools.length-capabilities.length;
         if(more)capabilities.push(`${more}${capabilities.length?' more':more===1?' tool group':' tool groups'}`);
@@ -126,7 +131,7 @@
       summary.hidden=!summary.textContent;
     };
     select.addEventListener('change',draw);draw();
-    return needed=>{if(needed!==requiresWeb){requiresWeb=needed;draw();}};
+    return (needed,reviewing=false)=>{if(needed!==requiresWeb||review!==reviewing){requiresWeb=needed;review=reviewing;draw();}};
   }
 
   function openTemplate(ctx,kind,botId){
@@ -195,7 +200,8 @@
       try{if(workflow.value.trim())config=JSON.parse(workflow.value);}catch{/* Save reports invalid workflow JSON. */}
       const report=config?.mode==='report',skip=!!config?.skipIfEmpty,empty=typeof config?.emptyReport==='string'&&!!config.emptyReport.trim();
       const fetch=Array.isArray(config?.steps)&&config.steps.find(step=>step?.op==='fetch');
-      requireWeb(!!(routine.requiresWeb||fetch));
+      const review=config?.steps?.[0]?.op==='improvements';
+      requireWeb(!!(routine.requiresWeb||fetch),review);
       const notes=[];
       if(typeof fetch?.url==='string'){
         try{
@@ -203,11 +209,20 @@
           if(url.protocol==='https:')notes.push(`Source · ${url.origin}${url.pathname}`);
         }catch{/* Leave the invalid URL in the workflow for editing. */}
       }
-      if(skip&&(!empty||control.checked))notes.push('With no new items, Tupies skips the model and sends no message.');
+      if(review)notes.push('Tupies checks for a new recurring issue before calling the model. If none appears, the run is skipped without a message.');
+      else if(skip&&(!empty||control.checked))notes.push('With no new items, Tupies skips the model and sends no message.');
       source.textContent=notes.join('\n');source.hidden=!source.textContent;
-      control.disabled=report&&!(skip&&empty);
+      const execution=form.elements.executionMode,mode=form.querySelector('#routine-workflow-mode');
+      if(execution)execution.querySelector('option[value="autonomous"]').disabled=review;
+      if(mode)mode.querySelector('option[value="report"]').disabled=review;
+      if(review&&execution&&execution.value!=='bounded'){
+        execution.value='bounded';execution.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      control.disabled=review||report&&!(skip&&empty);
       label.hidden=control.disabled;
-      if(report){
+      if(review){
+        help.textContent='One issue per review. Each issue is checked once per release. Candidates stay in Workshop for you to review.';
+      }else if(report){
         caption.textContent='Skip the empty report';
         help.textContent=control.disabled?'This report runs without a model.':'Turn this on to skip the saved empty report when there are no new items.';
       }else if(skip&&!empty){

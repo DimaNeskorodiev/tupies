@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
+import { validateRoutine } from '../lib/routines.mjs';
 import { Integrations } from '../lib/integrations.mjs';
 
 const appSource=(await readFile(new URL('../public/app.js',import.meta.url),'utf8')).replace(/\nstart\(\);\s*$/,'\n');
@@ -55,14 +56,16 @@ test('a stale catalog response cannot fill a newer preset choice or a replacemen
   assert.ok(h.doc.querySelector('#bot-form'));assert.equal(h.doc.querySelector('#integration-form'),null);assert.equal(h.toasts.length,0);
 });
 
-function profile(t,{runs=[],memory=[]}={}) {
+function profile(t,{runs=[],memory=[],workshop,tools=['memory'],routines=[]}={}) {
   const dom=new JSDOM('<main id="main"></main>',{url:'http://studio.local/#/bots/bot_atlas',runScripts:'outside-only'}),win=dom.window,doc=win.document;
   vm.runInContext(profileSource,dom.getInternalVMContext());
-  const data={bots:[{id:'bot_atlas',name:'Atlas',title:'Assistant',tools:['memory'],skills:[],collaborators:[],enabled:true}],connections:[],skills:[],routines:[],rooms:[],integrations:[],runs:{},activity:[]};
+  const drafts=[],dialogs=[],errors=[],writes=[];
+  const data={bots:[{id:'bot_atlas',name:'Atlas',title:'Assistant',tools,skills:[],collaborators:[],enabled:true}],connections:[],skills:[],routines,rooms:[],integrations:[],runs:{},activity:[]};
   const ctx={data,botById:id=>data.bots.find(bot=>bot.id===id),botStatus:()=>({text:'Ready',className:'ready'}),statusPill:()=>'<span>Ready</span>',icon:()=>'<svg></svg>',avatar:()=>'<span></span>',relative:()=>'just now',errorText:error=>error.message,
-    api:async route=>route.endsWith('/runs')?{data:runs}:route.endsWith('/brain')?{notes:[],total:0,tags:[]}:route.includes('/files')?{files:[]}:route.endsWith('/proposals')?{proposals:[]}:{entries:memory}};
+    openBotDraft:(...args)=>drafts.push(args),routineDialog:(...args)=>dialogs.push(args),toast:error=>errors.push(error),
+    api:async (route,options)=>options?.method&&options.method!=='GET'?writes.push(route):route.endsWith('/workshop')?workshop:route.endsWith('/runs')?{data:runs}:route.endsWith('/brain')?{notes:[],total:0,tags:[]}:route.includes('/files')?{files:[]}:route.endsWith('/proposals')?{proposals:[]}:{entries:memory}};
   const show=async(tab='overview')=>{win.location.hash=`#/bots/bot_atlas${tab==='overview'?'':`/${tab}`}`;doc.querySelector('#main').innerHTML=win.StudioBotProfile.render(ctx,'bot_atlas');win.StudioBotProfile.mount(ctx,'bot_atlas',doc);await tick();};
-  t.after(()=>win.close());return {win,doc,show};
+  t.after(()=>win.close());return {win,doc,show,drafts,dialogs,errors,writes,data};
 }
 
 test('task context and recall diagnostics disclose actual limits without claiming complete understanding',async t=>{
@@ -86,4 +89,44 @@ test('last context details show measured categories, history selection and recov
   assert.match(details.textContent,/9 older reads shown as excerpts/);
   assert.match(details.textContent,/3 notes and 1 earlier message/);
   assert.doesNotMatch(details.textContent,/charge|billed|saved tokens/);
+});
+
+test('Workshop uses measured trends, escapes findings and opens an unsent draft or a paused bounded schedule',async t=>{
+  const before={version:'0.5.0-engine.beta.4',runs:5,failed:1,skipped:0,medianModelMs:45000,medianInput:250000,medianPages:9};
+  const after={...before,version:'<img src=x>',medianInput:43500,medianPages:null,medianModelMs:null,failed:0};
+  const workshop={review:{reviewed:10,findings:[
+    {key:'paging',affected:3,measured:5,detail:'<img src=x onerror=alert(1)>',recurringHere:true},
+    {key:'unexpected entry',affected:99},
+  ],comparison:{source:'routine',before,after}},items:[{title:'Checked',digest:'abc',kind:'engine',
+    checks:{syntax:1,tests:2,comparison:{issue:'paging',corrected:1,preserved:1,productChecks:2}}}]};
+  const h=profile(t,{workshop,tools:['engine_workshop']});
+  await h.show('workshop');const panel=h.doc.querySelector('.bp-review');
+  assert.match(panel.textContent,/3 of 5 measured runs/);assert.match(panel.textContent,/43,500/);
+  assert.match(panel.textContent,/Same routine/);assert.match(panel.textContent,/45s/);assert.match(panel.textContent,/—/);
+  assert.doesNotMatch(panel.textContent,/unexpected entry/);assert.equal(panel.querySelectorAll('img,script').length,0);
+  assert.match(h.doc.querySelector('.bp-review-checks').textContent,/1 corrected · 1 preserved · 2 built-in/);
+  const draft=panel.querySelector('[data-profile-action="draft-investigation"]');draft.click();await tick();
+  assert.equal(h.drafts.length,1);const [bot,text]=h.drafts[0];assert.equal(bot,'bot_atlas');
+  assert.match(text,/runs_inspect/);assert.match(text,/experiment "paging"/);assert.doesNotMatch(text,/img|onerror/);
+  panel.querySelector('[data-profile-action="draft-review-routine"]').click();await tick();
+  assert.equal(h.dialogs.length,1);const [id,botId,config]=h.dialogs[0];assert.equal(id,undefined);
+  const validated=validateRoutine({...plain(config),botId});
+  assert.equal(validated.workflow.steps[0].op,'improvements');assert.equal(validated.enabled,false);
+  assert.deepEqual(validated.schedule,{kind:'weekly',days:['mon'],time:'09:00'});
+  assert.deepEqual(validated.limits,{mode:'bounded',runtimeMinutes:12,toolCalls:30,modelTurns:12});
+  assert.deepEqual(h.writes,[]);assert.deepEqual(h.errors,[]);
+  h.data.bots[0].tools=[];draft.click();await tick();assert.equal(h.drafts.length,1);
+  assert.match(h.errors[0],/access/);
+});
+
+test('Workshop does not expose a run shortcut without access or duplicate an existing review',async t=>{
+  const workshop={review:{reviewed:0,findings:[]}};
+  const h=profile(t,{workshop});await h.show('workshop');
+  const panel=h.doc.querySelector('.bp-review');assert.equal(panel.querySelector('[data-profile-action="draft-review-routine"]'),null);
+  assert.ok(panel.querySelector('[data-profile-action="review-tools"]'));assert.match(panel.textContent,/Check back/);
+  const routine={id:'review1',botId:'bot_atlas',enabled:false,workflow:{steps:[{op:'improvements'}]}};
+  const second=profile(t,{workshop,routines:[routine],tools:['engine_workshop']});await second.show('workshop');
+  const button=second.doc.querySelector('[data-profile-action="draft-review-routine"]');assert.equal(button.textContent,'Edit review');
+  button.click();await tick();
+  assert.deepEqual(second.dialogs,[['review1','bot_atlas',undefined]]);assert.deepEqual(second.writes,[]);
 });

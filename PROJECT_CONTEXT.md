@@ -1,5 +1,11 @@
 # Tupies — project context
 
+## Product improvement reviews — 28 December 2026
+
+- `lib/improvement-report.mjs` summarizes repeated problems from local run counters for the owner and the optional Engine workshop view of `runs_inspect`. Labelled releases keep a local workload fingerprint for matched comparisons. Ordinary chats get no new review call.
+- **Workshop → Improve Tupies** offers an unsent chat draft and a paused, bounded routine. The dedicated workflow admits a single new recurring issue per run. It excludes normal recall and other bot actions. Its cursor moves on delivery. Empty checks skip before inference.
+- `engine_candidate_build` can compare a reproducer and a preserved control in isolated original and proposed modules. Fixed product cases cover selected modules. Candidates stay local for independent owner review. Full tests and signed delivery are separate. See [Tool workshop](docs/tool-workshop.md) and [Development](docs/development.md).
+
 ## Long conversations and recall — 28 December 2026
 
 - New runs snapshot the history policy. `lib/focused-history.mjs` keeps recent and matching earlier passages after lane filtering. `lib/read-context.mjs` gives older successful reads a bounded model view with exact recovery via `work_records_read`. Never alter the canonical tool result or replay an action. Maximum context and legacy policies stay intact.

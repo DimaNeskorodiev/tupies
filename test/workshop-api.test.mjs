@@ -31,3 +31,17 @@ test('owner workshop review/export retains auth, CSRF, origin, exact revision an
   const exported=await h.request(candidateRoute,{method:'POST',body:exportBody});assert.equal(exported.status,200);assert.equal(exported.body.proposal.verification.fullSuite,false);assert.equal(exported.body.proposal.candidate.request.tests.length,1);
   assert.equal((await h.request(`${base}/workshop`)).body.items.find(item=>item.digest===candidate.digest).checks.tests,1);
 });
+
+test('the owner can see local diagnostic counts without granting source access or receiving run details',async t=>{
+  const {app,request}=await fixture(t),route='/api/bots/bot_atlas/workshop';
+  await app.store.mutate(state=>{
+    (state.runHistory ||= {}).bot_atlas=[1,2].map(n=>({id:'job_private_'+n,source:'chat',status:'failed',failure:{code:'empty_response',details:'PRIVATE-RUN'},task:'PRIVATE-TASK',connectionId:'private_account'}));
+  });
+  assert.equal((await request(route,{auth:false})).status,401);
+  const {status,body}=await request(route);
+  assert.equal(status,200);assert.equal(body.review.reviewed,2);
+  assert.equal(body.review.findings[0].affected,2);assert.equal(body.review.findings[0].key,'empty_response');
+  assert.doesNotMatch(JSON.stringify(body.review),/PRIVATE-|job_private|private_account/);
+  assert.equal((await request('/api/bots/bot_nova/workshop')).body.review.reviewed,0);
+  assert.ok(!app.store.state.bots[0].tools?.includes('engine_workshop'));
+});

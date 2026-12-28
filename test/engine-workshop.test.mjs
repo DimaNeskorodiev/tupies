@@ -133,3 +133,68 @@ test('new nested candidates preserve absent live directories and refuse linked o
   await assert.rejects(f.build(args),/Symbolic/);await fs.unlink(path.join(f.root,'lib/new'));
   await fs.writeFile(path.join(f.root,'lib/new'),'not a directory');await assert.rejects(f.build(args),/directory/);
 });
+
+async function experimentFixture(t) {
+  const f=await fixture(t),runId='review_current';
+  await f.store.mutate(state=>{
+    state.runs[f.bot.id]={id:runId,botId:f.bot.id,status:'running',source:'chat'};
+    (state.runHistory ||= {})[f.bot.id]=[1,2].map(n=>({id:'job_private_'+n,source:'chat',status:'failed',failure:{code:'empty_response',details:'PRIVATE-RUN-SECRET'},task:'PRIVATE-TASK'}));
+  });
+  const a=f.args;
+  a.experiment='empty_response';
+  a.changes[0].newText='Math.max(x + 1, 0)';
+  a.tests=[{...a.tests[0],input:-6,expected:0},{...a.tests[0],input:12,expected:13}];
+  return {...f,runId,trial:(args=a)=>f.build(args,{runId})};
+}
+
+test('issue-backed changes must correct a reproducible mismatch and keep a passing control on the original export',async t=>{
+  const f=await experimentFixture(t);
+  const created=await f.trial(),comparison=created.verification.comparison;
+  assert.equal(comparison.issue,'empty_response');assert.equal(comparison.corrected,1);assert.equal(comparison.preserved,1);
+  assert.deepEqual(created.verification.tests.map(test=>test.baseline),['different','matched']);
+  const list=await listImprovements(f.store,f.bot.id);
+  assert.equal(list.items.length,1);assert.deepEqual(list.items[0].checks.comparison,comparison);
+  const bundle=await exportImprovement(f.store,f.bot.id,{digest:created.digest,reviewedDigest:created.digest,includeSource:true});
+  assert.doesNotMatch(JSON.stringify(bundle),/PRIVATE-|job_private|review_current/);
+  const file=path.join(f.directory,'experiment.json');await fs.writeFile(file,JSON.stringify(bundle));
+  const checked=await reviewContribution(file,{checkEngineDigest:created.digest,sourceRoot:f.root});
+  assert.deepEqual(checked.verification.comparison,comparison);
+  assert.equal((await f.trial()).digest,created.digest);
+  assert.equal((await listImprovements(f.store,f.bot.id)).items.length,1);
+  assert.equal(await fs.readFile(path.join(f.root,'lib/math.mjs'),'utf8'),'export const add = x => x + 1;\n');
+});
+
+test('missing observations, stale calls, unchanged tests, fabricated evidence and an all-changed baseline never count as a fix',async t=>{
+  const f=await experimentFixture(t),args=f.args;
+  await assert.rejects(f.build(args),/active owner chat/);
+  await assert.rejects(f.trial({...args,experiment:'paging'}),/no current repeated/);
+  await assert.rejects(f.trial({...args,comparison:{corrected:99}}),/unknown arguments/i);
+  const [change,control]=args.tests;
+  await assert.rejects(f.trial({...args,tests:[change]}),/reproducer/);
+  await assert.rejects(f.trial({...args,tests:[control,control]}),/different inputs/);
+  await assert.rejects(f.trial({...args,tests:[change,{...change,input:-4}]}),/passing control/);
+  await assert.rejects(f.trial({...args,tests:[control,{...control,input:0,expected:1}]}),/failing example/);
+  await assert.rejects(f.trial({...args,tests:[change,{...control,expected:42}]}),/test 2 failed/);
+  await assert.rejects(f.trial({...args,tests:[change,{...control,exportName:'other'}]}),/one existing pure export/);
+  await f.store.mutate(state=>{state.runHistory[f.bot.id].pop();});
+  await assert.rejects(f.trial(),/no current repeated/);
+  assert.equal((await listImprovements(f.store,f.bot.id)).items.length,0);
+});
+
+test('built-in checks catch a broken failure guard despite passing author examples, before the change enters review',async t=>{
+  const f=await experimentFixture(t),name='lib/routine-delivery.mjs';
+  const original=await fs.readFile(new URL('../lib/routine-delivery.mjs',import.meta.url),'utf8');
+  await fs.writeFile(path.join(f.root,name),original);
+  const {files}=await f.tools.execute(f.bot,'engine_source_list',{prefix:name});
+  const oldText='if(!routine)return false;',newText='if(!routine)return false; if(routine.prompt==="Ping if new")return true;';
+  const changed={path:name,sha256:files[0].sha256,oldText,newText};
+  const item={path:name,exportName:'notifyOnChange',input:{prompt:'Ping if new'},expected:true};
+  const args={...f.args,changes:[changed],tests:[item,{...item,input:{notifyOnChange:false},expected:false}]};
+  const broken=original.replace(oldText,newText).replace('!run.routineCheckIncomplete','true');
+  await assert.rejects(f.trial({...args,changes:[{...changed,oldText:original,newText:broken}]}),/built-in product check failed/);
+  assert.equal((await listImprovements(f.store,f.bot.id)).items.length,0);
+  const result=await f.trial(args);
+  assert.equal(result.verification.comparison.productChecks,4);
+  assert.equal(result.verification.fullSuite,false);
+  assert.equal(await fs.readFile(path.join(f.root,name),'utf8'),original);
+});

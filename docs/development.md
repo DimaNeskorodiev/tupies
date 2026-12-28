@@ -3,6 +3,10 @@
 Saved action review is implemented in `lib/action-review.mjs` and the central `NativeEngine.approve` path. Test with `node --test test/action-review.test.mjs test/pearl-ui.test.mjs test/setup-tools.test.mjs`, then `test/browser-actions.test.mjs` separately and the complete release test runner. Keep both policy snapshots, exact browser identities, denied-call replay protection and Stop/resource barriers. Test only disposable workspaces; a source edit does not change the operational Engine.
 
 
+## Product improvement reviews
+
+Run `node --test test/improvement-report.test.mjs test/improvement-routine.test.mjs test/engine-workshop.test.mjs test/workshop-api.test.mjs test/routine-workflow.test.mjs test/routines-ui.test.mjs test/audit-completion-ui.test.mjs`. Use disposable fixtures. Check the original and candidate in separate guests, the passing control, independent guards, rejected changes, denial and interrupted delivery, exact exports, the paused draft and zero-call skips. A real release comparison needs run samples from two installed releases.
+
 ## Measuring long conversations
 
 Run `node scripts/measure-run.mjs 1 8 1` in the same Node environment on each revision. This exercises the real Engine and store with 32 synthetic reads over nine steps, excluding provider latency. `node scripts/eval-retrieval.mjs --k 4 --output /tmp/tupies-retrieval.json` reports manual and automatic history rankings separately on the same public labels, with negative queries and stale candidates retained. The labels are synthetic. Measure real quality independently.

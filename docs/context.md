@@ -173,6 +173,8 @@ A routine that finishes without any model call (a report-mode workflow of script
 
 For fresh tasks with complete timing information, expand usage to see time in main model requests, tool batches, input or teammate waits and other work. Parallel reads count once in wall time. Model and tool intervals include their own dispatch and accounting. Other time includes preparation, persistence, retry delays and final checks. These figures are approximate, independent of provider billing and absent for older or resumed work without full coverage. Stored result reads are a subset of tool calls.
 
+A labelled release records a local workload fingerprint for direct chat and routine comparisons. It groups model configuration, tool selection and routine instructions without copying those inputs into the diagnostic report. **Workshop → Improve Tupies** uses existing meters and receipts. Its optional regular review has a dedicated tool list, excludes ordinary recall and skips the model when there is no new repeated pattern. See [Tool workshop](tool-workshop.md).
+
 ## Owner controls
 
 - **Settings › Models › provider › Advanced endpoint settings › Context window (tokens):** for local or compatible services that run a model with a smaller context than it supports (for example Ollama's `num_ctx`). Ollama does not report its window, so set it there. Without a setting, local connections assume 32K.
