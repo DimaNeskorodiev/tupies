@@ -397,3 +397,22 @@ test('a short manual run updates its card before normal polling, with exactly on
   assert.equal(f.doc.querySelector('[data-action=run-routine]').disabled,false);
   assert.deepEqual(f.requests.map(r=>r.method),['POST','GET']);
 });
+
+test('a recurring improvement draft explains the actual capabilities, starts paused and saves exact limits',async t=>{
+  const f=ui(t);
+  f.run(`data.bots[0].tools.push('engine_workshop');
+    routineDialog(undefined,'bot_atlas',{name:'Review issues',prompt:'Find a minimal fix.',schedule:{kind:'weekly',days:['mon'],time:'09:00'},enabled:false,
+      limits:{mode:'bounded',runtimeMinutes:12,modelTurns:12,toolCalls:30},
+      workflow:{version:1,mode:'agent',steps:[{op:'improvements',id:'signals'},{op:'select',id:'finding',from:'signals',path:'findings',key:'reviewKey',limit:1}],skipIfEmpty:'finding'}})`);
+  assert.equal(f.doc.querySelector('[name=enabled]').checked,false);
+  assert.equal(f.doc.querySelector('[name=notifyOnChange]').disabled,true);
+  assert.match(f.doc.querySelector('#routine-tools').textContent,/Engine workshop enabled/);
+  assert.doesNotMatch(f.doc.querySelector('#routine-tools').textContent,/Web|Memory/);
+  assert.match(f.doc.querySelector('[data-routine-preparation]').textContent,/skipped without a message/);
+  f.change('#routine-bot','bot_scout');assert.match(f.doc.querySelector('#routine-tools').textContent,/Choose a bot/);
+  f.change('#routine-bot','bot_atlas');await f.submit();
+  const {body}=f.requests[0];assert.equal(body.enabled,false);assert.equal(body.notifyOnChange,false);
+  assert.deepEqual(body.schedule,{kind:'weekly',days:['mon'],time:'09:00'});
+  assert.deepEqual(body.limits,{mode:'bounded',runtimeMinutes:12,modelTurns:12,toolCalls:30});
+  assert.equal(validateRoutineWorkflow(body.workflow).steps[0].op,'improvements');
+});

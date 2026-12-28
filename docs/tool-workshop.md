@@ -62,7 +62,56 @@ This is a **request budget, not a monetary spending limit**. A service may charg
 
 ## Improvement inbox and sharing
 
-### Engine source candidates (stage 4, source only)
+### Find recurring problems
+
+Open a bot’s **Workshop → Improve Tupies**. The panel counts the last 20 eligible local runs among its 50 retained entries. It excludes other bots, rooms, external conversations, Missions, delegated work, interrupted runs and the reviews themselves. It reads stored counters locally. Opening the panel costs no model tokens.
+
+The panel flags a pattern after at least two different runs show it.
+
+| Pattern | What counts in one run |
+| --- | --- |
+| Missing model replies | A failed run with provider code `empty_response` |
+| Repeated result paging | At least four `tool_result_read` calls |
+| Large model inputs | At least 250,000 reported input tokens across model steps, including cache reads and writes |
+| Long model time | At least two minutes across main model requests, excluding approval and owner waits |
+
+A missing measurement stays unknown. Counts show where to look. A long request can reflect provider latency, a large task or the chosen reasoning effort. These counts alone cannot diagnose the cause.
+
+Enable **Engine workshop** in **Settings → Tools** for the bot you want to investigate. **Draft investigation** opens an unsent chat request. Review it before sending. This uses the normal chat and the bot’s current permissions. The bot can request `runs_inspect` with `{"view":"improvements"}` in its own direct chat or routine. Both task and current settings must allow Engine workshop. The response contains counts, fixed product guidance and any comparable release measurements. It omits original requests, replies, account and bot identifiers, tool arguments, raw logs and error text.
+
+### Set up an optional review
+
+**Draft routine** opens a paused weekly draft for Monday at 09:00 in the selected time zone. The starting limits are 12 minutes, 12 model steps and 30 tool calls. Edit the schedule and limits, then save. Only enabled schedules run automatically. The regular home server owns scheduled work and uses its own history. Each review requires the assigned bot’s model connection and Engine workshop access.
+
+1. The Engine checks local counts first. A pattern needs two affected runs on the installed release. Older observations remain visible to the owner. An unversioned development checkout uses a single local history.
+2. The workflow selects one previously unreviewed pattern. An empty selection ends as **Skipped** with no model request or message. A technical or access failure remains visible.
+3. For an investigation the model gets the selected finding, the task and the bot’s instructions. This dedicated workflow omits recalled memory, prior reports and assigned skill text. It permits planning, paging its own results, inspecting the Engine source allowlist and saving at most one checked candidate for the selected finding. Other bot tools stay unavailable, even when requested through a tool bridge. Strict approval still applies.
+4. A delivered investigation can explain why a defect could not be reproduced. A failed investigation does not advance the cursor. A successful one consumes that pattern for this routine, bot and release. A new pattern or a new release with fresh evidence can trigger another review.
+
+The structured preparation uses exactly these steps and accepts no file, script, network or save step. Keep explicit execution limits.
+
+```json
+{
+  "version": 1,
+  "mode": "agent",
+  "steps": [
+    {"id": "signals", "op": "improvements"},
+    {"id": "finding", "op": "select", "from": "signals", "path": "findings", "key": "reviewKey", "limit": 1}
+  ],
+  "skipIfEmpty": "finding"
+}
+```
+
+### Check a proposed fix
+
+With `experiment` set to a current pattern key (`empty_response`, `paging`, `large_input` or `model_wait`), `engine_candidate_build` requires one existing JavaScript module and at least two distinct synthetic inputs for the same pure export. The scheduled review must choose a module suggested for the selected issue. The Engine runs the original and the candidate in separate isolated guests. One example must give a different result on the original and match the expectation on the candidate, twice. Another must already pass and stay correct. An old exception, missing import or timeout cannot count as a corrected result. The Engine also checks its own fixed examples for supported delivery, integration preview and memory language modules.
+
+**Product improvements** shows how many examples changed as intended, stayed correct and passed built-in checks. Verify that the examples represent an actual defect and inspect the diff for unintended behavior. A model can choose the wrong expectation. Some product modules need APIs the isolated guest cannot use. In that case the bot should report what it could verify. Export, independent checking, full integration tests, publication and deployment stay separate. No candidate can install itself, change permissions or create a release.
+
+**Compare two versions** appears when at least three runs on each of two releases share a workload. The Engine groups the same routine and instructions or chats with matching observed tool sets, along with model and bot configuration. It shows failed and skipped counts separately. Input, model time and result reads use medians of at least three measured successful or skipped runs per value. Provider conditions and task complexity can vary. A trend cannot establish that a specific patch caused a change. The comparison needs new labelled runs on both releases.
+
+
+### Engine source candidates
 
 Enable **Engine workshop** separately in Settings → Tools. It is off by default, independent of Tool workshop, Files and Terminal. Bots cannot enable it for themselves or teammates. Both the active task snapshot and current settings must allow it; disabling the bot or capability prevents publication of unfinished work. Balanced permits local candidates; Strict asks for exact approval of candidate creation.
 
@@ -153,7 +202,7 @@ Ship the reviewed catalog with the product source and built assets. After a norm
 
 Authenticated owner routes:
 
-- `GET /api/bots/:id/workshop`: local tools, shared catalog and proposal summaries.
+- `GET /api/bots/:id/workshop`: local tools, shared catalog, proposal summaries and the local review counts.
 - `GET /api/bots/:id/workshop/:digest`: exact package source and evidence.
 - `GET /api/bots/:id/improvements[/:digest]`: inbox or exact proposal.
 - `POST /api/bots/:id/improvements/:digest`: local export, with `{digest, reviewedDigest: digest, includeSource: true}` and normal CSRF/Origin checks.

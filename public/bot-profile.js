@@ -537,10 +537,60 @@ function workshopGrantPanel(bot,v){
   const grants=v.workshop?.grants||[];
   return `<section class="glass-card bp-workshop-card"><h2>Bounded API reads</h2><p>Task-scoped permissions issued from an exact chat approval. Request budgets are shared by the selected participants, not copied to each bot.</p><button type="button" class="secondary-button" data-profile-action="refresh-workshop-grants">Refresh grants</button>${grants.length?grants.map(grant=>`<div class="bp-workshop-grant"><h3>${esc(grant.tool)} · ${esc(grant.status)}</h3><p>${esc(grant.endpoint)}</p><p>${esc(grant.used)} / ${esc(grant.maxRequests)} requests reserved · Expires ${esc(grant.expiresAt)}</p><p>Participants: ${esc(grant.botIds.map(id=>(ctx.data?.bots||[]).find(item=>item.id===id)?.name||id).join(', '))}</p>${['active','blocked','exhausted'].includes(grant.status)?`<button type="button" class="secondary-button" data-profile-action="revoke-workshop-grant" data-id="${esc(grant.id)}">Revoke grant</button>`:''}</div>`).join(''):'<p>No bounded-read grants for this bot.</p>'}</section>`;
 }
+const ISSUE_TITLES={empty_response:'Missing model replies',paging:'Repeated result paging',large_input:'Large model inputs',model_wait:'Long model time'};
+const reviewEnabled=bot=>bot.enabled!==false&&bot.tools?.includes('engine_workshop');
+const reviewSchedule=bot=>(ctx.data.routines||[]).find(row=>row.botId===bot.id&&row.workflow?.steps?.[0]?.op==='improvements');
+function improvementRoutine(){
+  return {name:'Review recurring issues',prompt:'Investigate one recurring issue. If you can reproduce it with synthetic data, prepare a tested fix for my review in Workshop. Explain what you verified and what remains uncertain. Leave the live app and my settings unchanged.',
+    schedule:{kind:'weekly',days:['mon'],time:'09:00'},missed:'skip',enabled:false,notifyOnChange:false,
+    limits:{mode:'bounded',runtimeMinutes:12,modelTurns:12,toolCalls:30},
+    workflow:{version:1,mode:'agent',steps:[{id:'signals',op:'improvements'},
+      {id:'finding',op:'select',from:'signals',path:'findings',key:'reviewKey',limit:1}],skipIfEmpty:'finding'}};
+}
+function reviewTrend(trend){
+  if(!trend?.before||!trend?.after)return '';
+  const count=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('en-US'):'—';
+  const fields=[['Runs','runs'],['Failed','failed'],['Skipped','skipped'],['Input tokens','medianInput'],['Model time','medianModelMs',ms=>duration(ms)||'—'],['Page reads','medianPages']];
+  return `<details class="bp-review-trend"><summary>Compare two versions</summary>
+    <p>${trend.source==='routine'?'Same routine and model settings.':'Chats with the same model settings and tool set. Tasks may differ.'}</p>
+    <table><caption>${esc(trend.before.version)} → ${esc(trend.after.version)}</caption>
+      <thead><tr><th scope="col">Metric</th><th scope="col">Before</th><th scope="col">Now</th></tr></thead>
+      <tbody>${fields.map(([title,key,format=count])=>`<tr><th scope="row">${title}</th><td>${esc(format(trend.before[key]))}</td><td>${esc(format(trend.after[key]))}</td></tr>`).join('')}</tbody></table>
+    <p>Input, time and reads show medians for successful and skipped runs. Input includes cached tokens. A dash means fewer than three measurements. Workload and provider speed can vary.</p></details>`;
+}
+function reviewRows(rows,allowed){
+  if(!rows.length)return '';
+  return `<ul>${rows.map(row=>`<li><div><strong>${esc(ISSUE_TITLES[row.key])}</strong>
+    <span>${esc(row.affected)} of ${esc(row.measured)} measured runs</span><p>${esc(row.detail)}</p></div>
+    ${allowed?`<button class="secondary-button" data-profile-action="draft-investigation" data-id="${esc(row.key)}" aria-label="Draft investigation for ${esc(ISSUE_TITLES[row.key])}">Draft investigation</button>`:''}</li>`).join('')}</ul>`;
+}
+
+function improvementPanel(bot,v){
+  const review=v.workshop?.review;if(!review)return '';
+  const allowed=reviewEnabled(bot),existing=reviewSchedule(bot),rows=(review.findings||[]).filter(row=>Object.hasOwn(ISSUE_TITLES,row.key));
+  const current=rows.filter(row=>row.recurringHere!==false),earlier=rows.filter(row=>row.recurringHere===false);
+  const summary=review.reviewed?`Based on ${esc(review.reviewed)} recent ${review.reviewed===1?'run':'runs'} from this bot’s chats and routines on this engine.`:'Check back after this bot completes a few chats or routines.';
+  return `<section class="glass-card bp-workshop-card bp-review" aria-label="Improve Tupies">
+    <header><h2>Improve Tupies</h2><button class="secondary-button" data-profile-action="refresh-workshop-grants" ${v.loading.workshop?'disabled':''}>Refresh</button></header>
+    <p>${summary}</p>
+    ${current.length?reviewRows(current,allowed):review.reviewed?'<p>No recurring issues detected on this version.</p>':''}
+    ${earlier.length?`<details class="bp-review-earlier"><summary>Earlier patterns (${earlier.length})</summary><p>These issues haven’t repeated on this version.</p>${reviewRows(earlier,allowed)}</details>`:''}
+    ${reviewTrend(review.comparison)}
+    <div class="bp-review-schedule"><div><strong>${existing?existing.enabled?'Scheduled review':'Review paused':'Weekly review'}</strong>
+      <p>${allowed?'Checks one new pattern per run. With no new pattern, it skips the model and sends nothing. Proposals stay here for your review.':'Enable Engine workshop in Tools to let this bot investigate and propose a local fix.'}${allowed&&!existing?' The draft starts paused.':''}</p></div>
+      ${existing||allowed?`<button class="secondary-button" data-profile-action="draft-review-routine">${existing?'Edit review':'Draft routine'}</button>`:`<button class="secondary-button" data-profile-action="review-tools">Bot settings</button>`}
+    </div>
+  </section>`;
+}
+function comparisonSummary(comparison){
+  if(!comparison||!Object.hasOwn(ISSUE_TITLES,comparison.issue))return '';
+  return `<span class="bp-review-checks">${esc(ISSUE_TITLES[comparison.issue])} · Synthetic tests<br>${esc(comparison.corrected)} corrected · ${esc(comparison.preserved)} preserved · ${esc(comparison.productChecks)} built-in checks</span><br>`;
+}
+
 function workshopPanel(bot,v){
   if(!v.workshop)return v.workshopError?retry(v.workshopError,'retry'):loading('Opening workshop…');
   const active=bot.tools?.includes('workshop'),engineWorkshop=bot.tools?.includes('engine_workshop'),tools=v.workshop.tools||[],items=v.workshop.items||[];
-  return `<p class="bp-hint">${active?'This bot can build and test local tools in isolation.':'Enable Tool workshop in this bot’s Settings to let it build and test local tools.'} Tools receive only supplied data. They cannot access the network, system files or credentials.</p><p class="bp-hint">${engineWorkshop?'Engine workshop is enabled: this bot can inspect allowlisted product source and prepare isolated candidates.':'Enable Engine workshop separately in Settings to let this bot prepare product source changes.'} Candidates never modify the running Engine. Syntax and pure-function checks do not replace a full build and regression suite.</p><section class="glass-card bp-workshop-card"><h2>Local tools</h2>${tools.length?tools.map(tool=>`<p><strong>${esc(tool.title||'Invalid package')}</strong> — ${esc(tool.description||tool.status)}</p>`).join(''):'<p>No tools yet. Ask the bot to build a reusable data transformation.</p>'}<p class="bp-hint">${esc(v.workshop.catalog?.length||0)} shared catalog tools available to the bot.</p></section><section class="glass-card bp-workshop-card"><h2>Product improvements</h2><p>Proposals stay on this engine. Review code and test fixtures for private data before exporting a package to share with the product maintainer.</p>${items.length?items.map(item=>`<p><strong>${esc(item.title||'Invalid proposal')}</strong> · ${esc(item.kind||item.status)}<br>${esc(item.summary||'')}<br>${item.checks?`<span>${esc(item.checks.syntax)} syntax checks · ${esc(item.checks.tests)} pure-function tests · Full Engine suite not run</span><br>`:''}<button class="secondary-button" data-profile-action="review-improvement" data-id="${esc(item.digest)}">Review proposal</button></p>`).join(''):'<p>No proposals yet. The bot can save a useful tool or an Engine patch here.</p>'}</section>${workshopGrantPanel(bot,v)}${v.improvement?`<section class="glass-card bp-workshop-card"><h2>Review source and fixtures</h2><p>Export includes the complete source below. No automatic upload or installation.</p><pre class="bp-workshop-source">${esc(JSON.stringify(v.improvement.proposal,null,2))}</pre><button class="primary-button" data-profile-action="export-improvement" data-id="${esc(v.improvement.digest)}">Export reviewed source</button></section>`:''}${v.workshopError?`<p role="alert">${esc(v.workshopError)}</p>`:''}`;
+  return `${improvementPanel(bot,v)}<p class="bp-hint">${active?'This bot can build and test local tools in isolation.':'Enable Tool workshop in this bot’s Settings to let it build and test local tools.'} Tools receive only supplied data. They cannot access the network, system files or credentials.</p><p class="bp-hint">${engineWorkshop?'Engine workshop is enabled: this bot can inspect allowlisted product source and prepare isolated candidates.':'Enable Engine workshop separately in Settings to let this bot prepare product source changes.'} Candidates never modify the running Engine. Syntax and pure-function checks do not replace a full build and regression suite.</p><section class="glass-card bp-workshop-card"><h2>Local tools</h2>${tools.length?tools.map(tool=>`<p><strong>${esc(tool.title||'Invalid package')}</strong> — ${esc(tool.description||tool.status)}</p>`).join(''):'<p>No tools yet. Ask the bot to build a reusable data transformation.</p>'}<p class="bp-hint">${esc(v.workshop.catalog?.length||0)} shared catalog tools available to the bot.</p></section><section class="glass-card bp-workshop-card"><h2>Product improvements</h2><p>Proposals stay on this engine. Review code and test fixtures for private data before exporting a package to share with the product maintainer.</p>${items.length?items.map(item=>`<p><strong>${esc(item.title||'Invalid proposal')}</strong> · ${esc(item.kind||item.status)}<br>${esc(item.summary||'')}<br>${item.checks?`${comparisonSummary(item.checks.comparison)}<span>${esc(item.checks.syntax)} syntax checks · ${esc(item.checks.tests)} pure-function tests · Full Engine suite not run</span><br>`:''}<button class="secondary-button" data-profile-action="review-improvement" data-id="${esc(item.digest)}">Review proposal</button></p>`).join(''):'<p>No proposals yet. The bot can save a useful tool or an Engine patch here.</p>'}</section>${workshopGrantPanel(bot,v)}${v.improvement?`<section class="glass-card bp-workshop-card"><h2>Review source and fixtures</h2><p>Export includes the complete source below. No automatic upload or installation.</p><pre class="bp-workshop-source">${esc(JSON.stringify(v.improvement.proposal,null,2))}</pre><button class="primary-button" data-profile-action="export-improvement" data-id="${esc(v.improvement.digest)}">Export reviewed source</button></section>`:''}${v.workshopError?`<p role="alert">${esc(v.workshopError)}</p>`:''}`;
 }
 function scriptsPanel(bot,v){
   if(!v.scripts)return v.scriptsError&&!v.loading.scripts?retry(v.scriptsError,'retry'):loading('Opening scripts…');
@@ -632,10 +682,9 @@ function capture(v){
   else if(active?.matches?.('[data-profile-disclosure] > summary'))v.focus={disclosure:active.parentElement.dataset.profileDisclosure};
   for(const element of page.querySelectorAll('[data-profile-scroll]'))v.scroll[element.dataset.profileScroll]=element.scrollTop;
 }
-function after(root,v){
-  const rail=root.querySelector('#bp-tabs');
+function alignTabs(rail,v,restore=false){
   if(rail){
-    rail.scrollLeft=v.tabScroll||0;
+    if(restore)rail.scrollLeft=v.tabScroll||0;
     if(v.visibleTab!==v.tab||v.tabWidth!==rail.clientWidth){
       const selected=rail.querySelector('[aria-selected=true]'),outer=rail.getBoundingClientRect(),inner=selected?.getBoundingClientRect();
       if(inner&&outer.width){
@@ -645,6 +694,9 @@ function after(root,v){
       v.visibleTab=v.tab;v.tabWidth=rail.clientWidth;v.tabScroll=rail.scrollLeft;
     }
   }
+}
+function after(root,v){
+  alignTabs(root.querySelector('#bp-tabs'),v,true);
   if(v.tab==='learning'){const bot=ctx?.botById(v.id);if(bot)window.StudioStudyLearning?.mount(bot,studyContext(bot,v),root);}
   let form=root.querySelector('#bot-form[data-embedded]');
   // A shell refresh must keep the exact locked form that owns an in-flight save.
@@ -709,6 +761,20 @@ async function act(element){
     case 'retry':load(bot,v,true);refresh(bot.id);break;
     case 'retry-workspace':ensureWorkspace(bot,v,true);refresh(bot.id);break;
     case 'initialize-workspace':await initializeWorkspace(bot,v);break;
+    case 'review-tools':v.settingsSection='tools';setTab(bot,v,'settings');break;
+    case 'draft-investigation':{
+      if(!reviewEnabled(bot)||!Object.hasOwn(ISSUE_TITLES,id)||!v.workshop?.review?.findings?.some(row=>row.key===id))throw new Error('Refresh the workshop and check this bot’s access.');
+      if(!ctx.openBotDraft)throw new Error('Chat drafts are unavailable. Reload Tupies and try again.');
+      const text=`Investigate “${ISSUE_TITLES[id]}” for this bot. Check runs_inspect with view "improvements". If the pattern is still there, use synthetic data to reproduce it. Only if confirmed, prepare a tested fix in Workshop with experiment "${id}". Explain the evidence and uncertainty. Keep everything local and leave live files, access and settings unchanged.`;
+      ctx.openBotDraft(bot.id,text,{notice:'Review the investigation draft, then Send.'});break;
+    }
+    case 'draft-review-routine':{
+      const existing=reviewSchedule(bot);
+      if(!existing&&!reviewEnabled(bot))throw new Error('Check Engine workshop access in Bot settings.');
+      if(!ctx.routineDialog)throw new Error('Routine setup is unavailable. Reload Tupies and try again.');
+      ctx.routineDialog(existing?.id,bot.id,existing?undefined:improvementRoutine());break;
+    }
+
     case 'refresh-workshop-grants':ensureWorkshop(bot,v,true);break;
     case 'revoke-workshop-grant':await ctx.api(`/api/bots/${enc(bot.id)}/workshop-grants/${enc(id)}/revoke`,{method:'POST',body:{}});ensureWorkshop(bot,v,true);break;
     case 'review-improvement':v.improvement=await ctx.api(`/api/bots/${enc(bot.id)}/improvements/${enc(id)}`);refresh(bot.id);break;
@@ -810,6 +876,8 @@ document.addEventListener('invalid',event=>{
   const section=first.closest('[data-bot-settings-section]');if(section)selectSettingsSection(form,section.dataset.botSettingsSection,{scroll:true});
 },true);
 window.addEventListener('resize',()=>{
+  const page=document.querySelector('.bot-profile[data-profile-bot]');
+  if(page)alignTabs(page.querySelector('#bp-tabs'),view(page.dataset.profileBot));
   const form=document.querySelector('#bot-form[data-embedded]');if(form)selectSettingsSection(form,form.dataset.settingsSection);
 });
 document.addEventListener('submit',async event=>{

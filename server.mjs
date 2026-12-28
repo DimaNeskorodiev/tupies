@@ -173,7 +173,8 @@ export async function createStudioServer(options={}) {
   updatePaused=()=>maintenance.paused;
   // Settings → Version & updates. Reads the installed release and the signed channel; installing stays with the operator updater.
   const updates=new EngineUpdates({root:ROOT,maintenance,engineName:()=>sync.identity?.name,...options.updates});
-  const runtime=new Runtime(store,{...options,missionPriceFor:options.missionPriceFor || missionPricing.priceFor,missionPricingConfigured:missionPricing.configured,missionPricingCount:missionPricing.count,providers,integrations,skills,setup,speech,ownerEngineId:()=>sync.nodeId,ownerEngineName:()=>sync.identity.name,busyElsewhere:botId=>sync.busyElsewhere(botId),automation:()=>!maintenance.paused && sync.runsAutomation(),assertAdmission:()=>{maintenance.assertAdmission();sync.assertAdmission();},admissionPaused:()=>maintenance.paused || !!sync.topologyChanging});
+  const installed=await updates.installed();
+  const runtime=new Runtime(store,{...options,engineRelease:installed.kind==='release'?installed.id:null,missionPriceFor:options.missionPriceFor || missionPricing.priceFor,missionPricingConfigured:missionPricing.configured,missionPricingCount:missionPricing.count,providers,integrations,skills,setup,speech,ownerEngineId:()=>sync.nodeId,ownerEngineName:()=>sync.identity.name,busyElsewhere:botId=>sync.busyElsewhere(botId),automation:()=>!maintenance.paused && sync.runsAutomation(),assertAdmission:()=>{maintenance.assertAdmission();sync.assertAdmission();},admissionPaused:()=>maintenance.paused || !!sync.topologyChanging});
   sync.locallyActive=botId=>isActive(store.state.runs[botId]) || runtime.starting.has(botId);
   await runtime.recover();
   const rooms=new Rooms(store,runtime);runtime.roomManager=rooms;await rooms.recover();
