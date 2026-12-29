@@ -532,6 +532,38 @@ body.pearl-studio .bot-profile .bp-task-body small{font-size:12px;line-height:1.
 .bp-workshop-card p{font-size:13px;line-height:1.65;margin:10px 0;color:var(--ink)}
 .bp-workshop-card .secondary-button{margin-top:12px}
 .bp-workshop-source{max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;border-radius:12px;background:var(--pearl-soft,#edf1f6);font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;margin:16px 0}
+/* Keep the selected proposal, its evidence and its export together. */
+.bp-review-item{padding:16px 0;border-top:1px solid var(--line);min-width:0}
+.bp-review-item:last-child{padding-bottom:0}
+.bp-review-item>p{margin-top:0}
+.bp-check-counts{display:block;color:var(--muted);font-size:12px;line-height:1.55;margin-top:4px}
+.bp-review-item :is(.primary-button,.secondary-button){min-height:44px;max-width:100%;white-space:normal}
+#bp-improvement-review{margin-top:16px;padding-top:16px;border-top:1px solid var(--line);scroll-margin-top:94px}
+#bp-improvement-review:focus{outline:none}
+#bp-improvement-review:focus-visible h3{box-shadow:inset 3px 0 var(--pearl-blue,#2867bf);padding-left:10px}
+#bp-improvement-review h3{margin:0;color:var(--ink);font-size:17px;font-weight:600;line-height:1.35}
+#bp-improvement-review h4{margin:0 0 8px;font-size:13px;font-weight:600;line-height:1.45}
+#bp-improvement-review :is(small,p){color:var(--muted);line-height:1.5}
+#bp-improvement-review details{border-bottom:1px solid var(--line)}
+#bp-improvement-review summary{padding:13px 0;min-height:44px;cursor:pointer;font-size:14px;font-weight:550;line-height:1.4}
+#bp-improvement-review .bp-workshop-source{margin:0 0 12px;color:var(--ink);tab-size:2}
+.bp-file-edit,.bp-example{margin:15px 0}
+.bp-file-edit h4,.bp-change-pair code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.bp-change-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.bp-change-pair>div{min-width:0;padding:12px;border-radius:12px;background:var(--pearl-soft,#edf1f6);font-size:12px;line-height:1.5}
+.bp-change-pair>div>span{display:block;font-weight:600;margin-bottom:5px}
+.bp-change-pair .bp-change-original{background:var(--ios-red-soft,#fcefee)}
+.bp-change-pair .bp-change-proposed{background:var(--ios-green-soft,#eaf6ee)}
+#bp-improvement-review .bp-change-pair :is(pre,code){white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;margin:0;padding:0;background:transparent;color:var(--ink);font-size:13px;line-height:1.55}
+.bp-change-pair pre{max-height:260px;overflow:auto}
+.bp-example+.bp-example{border-top:1px solid var(--line);padding-top:15px}
+.bp-review-actions .text-button{min-height:44px}
+.bp-review-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+@media(max-width:760px){
+  #bp-improvement-review{scroll-margin-top:calc(140px + env(safe-area-inset-top,0px))}
+  .bp-review-actions{justify-content:center;gap:4px}
+  .bp-review-actions .primary-button{width:100%}
+}
 .bp-review{scroll-margin-block-start:calc(124px + env(safe-area-inset-top,0px));margin-bottom:16px}
 .bp-review>header,.bp-review li,.bp-review-schedule{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .bp-review>header h2,.bp-review .secondary-button{margin:0}

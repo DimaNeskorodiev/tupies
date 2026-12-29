@@ -516,6 +516,89 @@ test('workshop renders untrusted proposals as text and exports only the inspecte
   const exported=h.requests.find(x=>x.method==='POST'&&x.path.includes('/improvements/'));
   assert.deepEqual(exported.body,{digest,reviewedDigest:digest,includeSource:true});assert.equal(download,'tupies-contribution-aaaaaaaaaaaa.json');
 });
+function reviewRecord(letter='c'){
+  const digest=letter.repeat(64),path='public/sample.mjs',exportName='format';
+  const changes=[{path,sha256:'f'.repeat(64),oldText:'reads >= 4',newText:'reads >= 3'}];
+  const tests=[3,8].map(n=>({path,exportName,input:{reads:n},expected:'<img onerror=alert(1)>'}));
+  return {digest,proposal:{format:'tupies-improvement-v1',kind:'engine',title:'Explain reads',summary:'Tested example',
+    candidate:{format:'tupies-engine-candidate-v1',request:{changes,dependencies:[],tests}},
+    verification:{passed:true,tests:tests.map((item,index)=>({test:index+1,path,exportName,baseline:index?'matched':'different',passed:true}))}}};
+}
+const reviewButton='[data-profile-action="review-improvement"]';
+const exportButton='[data-profile-action="export-improvement"]';
+function prepareReview(h,...records){
+  h.state.improvement=records[0];
+  h.state.workshop={items:records.map(({digest,proposal:{kind,title,summary}})=>({digest,kind,title,summary}))};
+}
+test('an inline review shows original and proposed text plus the actual test evidence without sending anything',async t=>{
+  const h=ui(t,{hash:'#/bots/bot_atlas/workshop'}),record=reviewRecord();
+  prepareReview(h,record);await h.show();await h.click(h.$(reviewButton));
+  const review=h.$('#bp-improvement-review');
+  assert.equal(h.doc.activeElement,review);
+  assert.equal(h.$(reviewButton).getAttribute('aria-expanded'),'true');
+  assert.equal(h.$(reviewButton).getAttribute('aria-controls'),review.id);
+  assert.equal(h.text('.bp-change-original code'),'reads >= 4');
+  assert.equal(h.text('.bp-change-proposed code'),'reads >= 3');
+  assert.match(h.text('.bp-file-edit'),/public\/sample.mjs/);
+  assert.equal(h.$$('.bp-example').length,2);
+  assert.match(h.text('.bp-example'),/Original differed/);
+  assert.match(h.$$('.bp-example')[1].textContent,/Both matched/);
+  assert.match(h.text('.bp-example'),/<img onerror/);
+  assert.equal(h.$('#bp-improvement-review img'),null);
+  const raw=h.$('.bp-workshop-source');
+  assert.deepEqual(JSON.parse(raw.textContent),record.proposal);
+  assert.equal(raw.closest('details').open,false);
+  h.$('.bp-examples').open=true;raw.closest('details').open=true;raw.scrollTop=111;
+  await h.show();
+  assert.ok(h.$('.bp-examples').open && h.$('.bp-workshop-source').closest('details').open);
+  assert.equal(h.$('.bp-workshop-source').scrollTop,111);
+  assert.equal(h.requests.filter(r=>r.method==='POST').length,0);
+  await h.click(h.$(reviewButton));assert.equal(h.$(exportButton),null);
+  assert.equal(h.doc.activeElement,h.$(reviewButton));
+});
+test('reviewing additions and removed fragments keeps markup inert and matches results to the tested function',async t=>{
+  const h=ui(t,{hash:'#/bots/bot_atlas/workshop'}),record=reviewRecord();
+  const {changes}=record.proposal.candidate.request;
+  changes[0].newText='';
+  changes.push({path:'test/<script>.mjs',oldText:'',newText:'\n</pre><img src=x>\u202e',sha256:null});
+  record.proposal.verification.tests[0].exportName='anotherExport';
+  prepareReview(h,record);await h.show();await h.click(h.$(reviewButton));
+  assert.equal(h.$$('.bp-file-edit').length,2);
+  assert.match(h.text('.bp-file-edit'),/Remove this text/);
+  assert.match(h.$$('.bp-file-edit')[1].textContent,/New file/);
+  assert.match(h.$$('.bp-change-proposed code').at(-1).textContent,/^\n<\/pre><img src=x>\\u202e$/);
+  assert.equal(h.$('#bp-improvement-review :is(script,img)'),null);
+  assert.doesNotMatch(h.text('.bp-example'),/Original differed|Both matched|Passed/);
+  assert.deepEqual(JSON.parse(h.$('.bp-workshop-source').textContent),record.proposal);
+});
+test('author notes on an unchecked patch cannot appear as verified test results',async t=>{
+  const h=ui(t,{hash:'#/bots/bot_atlas/workshop'}),record=reviewRecord();
+  const p=record.proposal;delete p.candidate;p.verification={passed:false};p.validation='All good <svg onload=alert(1)>';p.patch='diff --git a/x b/x\n-old\n+new';
+  prepareReview(h,record);await h.show();await h.click(h.$(reviewButton));
+  assert.match(h.text('#bp-improvement-review'),/untested patch/i);
+  assert.equal(h.$('.bp-file-edit,.bp-example,#bp-improvement-review svg'),null);
+  assert.deepEqual(JSON.parse(h.$('.bp-workshop-source').textContent),p);
+});
+test('a late review cannot replace the selected revision and a mismatched reply cannot expose export',async t=>{
+  const h=ui(t,{hash:'#/bots/bot_atlas/workshop'}),a=reviewRecord(),b=reviewRecord('d');
+  prepareReview(h,a,b);await h.show();
+  const old=h.ctx.api;
+  let release;
+  h.ctx.api=(route,options)=>route.endsWith(a.digest)?new Promise(resolve=>{release=resolve;}):old(route,options);
+  await h.click(h.$(reviewButton));
+  assert.equal(h.$(exportButton),null);
+  h.state.improvement=b;
+  await h.click(h.$$(reviewButton)[1]);release(a);await settled();
+  assert.equal(h.$(exportButton).dataset.id,b.digest);
+  assert.equal(h.$$('#bp-improvement-review').length,1);
+  h.ctx.api=old;
+  await h.click(h.$(reviewButton));
+  assert.equal(h.$(exportButton),null);
+  assert.equal(h.$('.bp-workshop-source'),null);
+  assert.equal(h.requests.filter(r=>r.method==='POST').length,0);
+});
+
+
 test('workshop grants show the shared count and revoke the exact grant with escaped endpoint text',async t=>{
   const h=ui(t),id='grant_000000000000000000';
   h.state.workshop={tools:[],catalog:[],items:[],grants:[{id,tool:'read',status:'active',endpoint:'https://example.com/<script>bad</script>',used:2,maxRequests:3,expiresAt:'2026-11-01T20:00:00Z',botIds:['bot_atlas','bot_nova']}]};
@@ -526,5 +609,44 @@ test('workshop grants show the shared count and revoke the exact grant with esca
 });
 test('Engine candidates show limited check evidence instead of implying full Engine verification',async t=>{
   const h=ui(t,{tools:['engine_workshop']});h.state.workshop={tools:[],catalog:[],items:[{digest:'b'.repeat(64),title:'Candidate',kind:'engine',summary:'Synthetic edit',checks:{syntax:1,tests:2,fullSuite:false}}]};
-  await h.show();await h.click(h.$('#bp-tab-workshop'));assert.match(h.text('#bp-panel'),/Engine workshop is enabled/);assert.match(h.text('#bp-panel'),/1 syntax checks · 2 pure-function tests · Full Engine suite not run/);
+  await h.show();await h.click(h.$('#bp-tab-workshop'));assert.match(h.text('#bp-panel'),/Engine workshop is enabled/);assert.match(h.text('#bp-panel'),/1 syntax check · 2 pure-function tests · Full Engine suite not run/);
+});
+
+test('closing a review while fetching or exporting discards the response, even if the same item reopens',async t=>{
+  const h=ui(t,{hash:'#/bots/bot_atlas/workshop'}),record=reviewRecord();
+  prepareReview(h,record);await h.show();
+  const api=h.ctx.api;
+  let resolve;
+  h.ctx.api=()=>new Promise(done=>{resolve=done;});
+  await h.click(h.$(reviewButton));await h.click(h.$(reviewButton));
+  resolve(record);await settled();
+  assert.equal(h.$('#bp-improvement-review'),null);
+  h.ctx.api=api;
+  await h.click(h.$(reviewButton));
+  let downloads=0;
+  h.win.URL.createObjectURL=()=>{downloads++;return 'blob:fixture';};
+  h.ctx.api=()=>new Promise(done=>{resolve=done;});
+  await h.click(h.$(exportButton));
+  await h.click(h.$('[data-profile-action="close-improvement"]'));
+  h.ctx.api=api;await h.click(h.$(reviewButton));
+  resolve({...record,format:'tupies-contribution-v1'});await settled();
+  assert.equal(downloads,0);
+  h.ctx.api=async()=>({...record,digest:'d'.repeat(64),format:'tupies-contribution-v1'});
+  await h.click(h.$(exportButton));
+  assert.equal(downloads,0);
+  assert.match(h.toasts.at(-1)[0],/did not match/);
+});
+
+test('refreshing a list drops a removed proposal and its export control',async t=>{
+  const h=ui(t,{hash:'#/bots/bot_atlas/workshop'}),record=reviewRecord();
+  prepareReview(h,record);h.state.workshop.review={reviewed:0,findings:[]};
+  await h.show();await h.click(h.$(reviewButton));assert.ok(h.$(exportButton));
+  h.state.workshop.items=[];
+  await h.click(h.$('[data-profile-action="refresh-workshop-grants"]'));
+  assert.equal(h.$(exportButton),null);
+  assert.equal(h.$(reviewButton),null);
+  h.state.workshop.items=[{digest:record.digest,kind:'engine',title:'Available again'}];
+  await h.click(h.$('[data-profile-action="refresh-workshop-grants"]'));
+  assert.equal(h.$(exportButton),null);
+  assert.equal(h.$(reviewButton).getAttribute('aria-expanded'),'false');
 });

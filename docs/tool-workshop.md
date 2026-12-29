@@ -182,7 +182,14 @@ Actual Linux acceptance is exercised by the **Workshop container** job in `.gith
 
 Packages and proposals live under `data/workshop/<bot-id>/`, outside model-editable files and workspace sync. Each bot has at most 64 packages and 64 proposals. They are included in complete runtime backups. They remain on the executing engine across restarts; interrupted builds do not receive a successful registration. Existing task recovery rules retain Stop and uncertain-effect handling. There is no automatic publication, telemetry, central upload or sync of execution grants.
 
-In **Bot → Workshop → Product improvements**, select **Review proposal**, inspect its complete source/fixtures and select **Export reviewed source**. The API binds export to the exact reviewed digest and explicit inclusion of source. The JSON bundle contains no automatically collected chat, run inputs, runtime logs, account identities or local source paths. However, source, patches, descriptions and test fixtures are author-supplied and may themselves contain private information or copyrighted material. Known-credential rejection is a guard, not a complete privacy detector; the owner reviews suitability and permission to share before sending the file. Export downloads locally and does not transmit to the product maintainer.
+Open **Bot → Workshop → Product improvements** and choose **Review proposal**. The review opens beside the selected item. **Close review** returns to the list.
+
+- For a checked Engine change, compare **Saved original** with **Proposed**. The original is the excerpt used in the test. An update may have changed the installed file since then.
+- Expand the test cases to see each input and expected output. **Original differed** means the saved version missed that expectation and the proposal met it. **Both matched** identifies a control. The author chose these examples and expectations. A full build and regression suite are still required.
+- An older, untested patch shows its raw proposal and the author’s validation notes. Treat these notes as claims.
+- Expand **Full proposal and test data** to inspect everything the proposal includes. Check the source, diff, examples and comments for private details before choosing **Export reviewed source**. This creates a local file for the exact revision under review. Closing the review or choosing a different proposal discards a pending download.
+
+The API binds export to the exact reviewed digest and explicit inclusion of source. The JSON bundle contains no automatically collected chat, run inputs, runtime logs, account identities or local source paths. However, source, patches, descriptions and test fixtures are author-supplied and may themselves contain private information or copyrighted material. Known-credential rejection is a guard, not a complete privacy detector; the owner reviews suitability and permission to share before sending the file. Export downloads locally and does not transmit to the product maintainer.
 
 ## Maintainer intake and shared product catalog
 

@@ -1,5 +1,9 @@
 # Tupies — project context
 
+## Reviewing a proposed change — 29 December 2026
+
+- The Workshop in `public/bot-profile.js` opens one inline proposal by digest. It shows saved and proposed excerpts, links each synthetic example to its original check and retains the full JSON for inspection. Closing a review or choosing a different item discards a late response. Saving a candidate, exporting a file and installing a release remain separate operations. See [Tool workshop](docs/tool-workshop.md).
+
 ## Chat recovery and previous-chat context — 29 December 2026
 
 - `lib/chat-recovery.mjs` separates direct requests and replies from the multi-chat display transcript. `lib/store.mjs` imports eligible legacy text only for pre-v2 data. An absent current history stays absent until it arrives or the bot uses the chat.
