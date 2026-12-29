@@ -1,5 +1,10 @@
 # Tupies — project context
 
+## Workshop source discovery — 29 December 2026
+
+- `lib/engine-workshop.mjs` excludes the generated guide, reports unavailable entries separately and advances past every inspected path. Read and candidate limits remain 512 KiB per file. Use the returned offsets on both listing and reading. [Workshop](docs/tool-workshop.md) describes the scope and the separate owner review.
+- `public/usage-highlights.mjs` calculates optional figures for expanded task details in `public/run-usage.js`. Scheduled reviews may propose a display fix there for repeated reads, large inputs or long model requests. `lib/engine-candidate-checks.mjs` supplies independent controls. No proposal installs itself or changes accounting.
+
 ## Repeated checks and precise note reads — 29 December 2026
 
 - `lib/routine-setup.mjs` offers a small selection of current tool schemas to the same bot on a matching routine. The Engine checks current permissions and exact singleton catalog digests, drops optional hints under context pressure and always requires fresh evidence for silent delivery. Only the counts are added to task diagnostics. See [Routines](docs/routines.md) and [Development](docs/development.md).
