@@ -58,6 +58,14 @@
     if(!valid(usage))return '';
     const parts=summary(usage);if(!parts.length)return '';
     const row=(label,value)=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
+    const highlights=window.StudioUsageHighlights?.(usage) || {},lines=[];
+    if(Number.isFinite(highlights.modelPercent)){
+      const percent=whole(highlights.modelPercent);
+      lines.push(`Model calls took ${percent || 'less than 1'}% of the time.`);
+    }
+    if(whole(highlights.savedReads))lines.push(`${whole(highlights.savedReads)} of ${whole(usage.toolCalls)} tool calls read stored results.`);
+    if(whole(highlights.inputPerCall))lines.push(`Input averaged ${tokens(highlights.inputPerCall)} tokens per model call, including cached input.`);
+    const explanation=lines.length?`<p class="run-usage-highlights">${escape(lines.join(' '))}</p>`:'';
     const priced=Number.isFinite(usage.costUsd);
     const note=priced?SOURCES[usage.costSource] || 'Estimated cost.':usage.costSource==='subscription'?SOURCES.subscription:whole(usage.totalTokens)?'No price is known for this model, so no cost is shown.':'The provider did not report token usage for this task.';
     const timing=usage.timing,showTiming=timing && Number.isFinite(usage.durationMs) && usage.durationMs>=1000 &&
@@ -78,7 +86,7 @@
       row('Output',`${tokens(usage.outputTokens)} tokens${whole(usage.reasoningTokens)?` (${tokens(usage.reasoningTokens)} reasoning)`:''}`),
       typeof usage.model==='string' && usage.model?row('Model',usage.model.slice(0,120)):'',
     ].join('');
-    return `<details class="run-usage"><summary aria-label="${escape(`Task usage: ${parts.join(', ')}`)}">${parts.map(part=>`<span>${escape(part)}</span>`).join('')}</summary><dl>${rows}</dl><p>${escape(note)}</p></details>`;
+    return `<details class="run-usage"><summary aria-label="${escape(`Task usage: ${parts.join(', ')}`)}">${parts.map(part=>`<span>${escape(part)}</span>`).join('')}</summary>${explanation}<dl>${rows}</dl><p>${escape(note)}</p></details>`;
   }
   window.StudioRunUsage={footer,tokens,dollars,duration};
 })();

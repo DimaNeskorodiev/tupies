@@ -78,3 +78,31 @@ test('time details separate concurrent tool wall time, waits and result reads, o
   for(const sample of [undefined,{}, {...timing,toolMs:NaN},{...timing,modelMs:95000},{...timing,waitMs:-1}])
     assert.doesNotMatch(footer({...base,timing:sample}),/Model time|Tool time|Waiting for input or teammates|Other time/);
 });
+
+test('task details explain the time split, repeat reads and average input only from matching counters',async()=>{
+  const {usageHighlights}=await import('../public/usage-highlights.mjs');
+  const usage={modelCalls:8,inputTokens:210000,cachedTokens:64000,cacheWriteTokens:6000,outputTokens:24,totalTokens:280024,
+    toolCalls:12,durationMs:160000,timing:{modelMs:120000,toolMs:25000,waitMs:15000,resultReads:5}};
+  assert.deepEqual(usageHighlights(usage),{inputPerCall:35000,savedReads:5,modelPercent:75});
+  assert.deepEqual(usageHighlights({...usage,unreportedCalls:1}),{savedReads:5,modelPercent:75});
+  assert.deepEqual(usageHighlights({...usage,timing:{...usage.timing,modelMs:145000,resultReads:15}}),{inputPerCall:35000});
+  for(const override of [{inputTokens:-1},{totalTokens:280000},{outputTokens:NaN},{cachedTokens:'64000'},{cacheWriteTokens:undefined},{unreportedCalls:'0'}])
+    assert.equal(usageHighlights({...usage,...override}).inputPerCall,undefined);
+  for(const override of [{waitMs:-1},{toolMs:NaN},{modelMs:'120000'},{modelMs:0}])
+    assert.equal(usageHighlights({...usage,timing:{...usage.timing,...override}}).modelPercent,undefined);
+  for(const override of [null,undefined,{},{...usage,modelCalls:0},{...usage,modelCalls:0.1},
+    {modelCalls:1,totalTokens:200,toolCalls:1,timing:{resultReads:1},durationMs:5000}])assert.deepEqual(usageHighlights(override),{});
+  const browser={StudioUsageHighlights:usageHighlights};
+  vm.runInNewContext(source,{window:browser});
+  const render=browser.StudioRunUsage.footer;
+  const html=render(usage),summary=html.split('</summary>')[0];
+  assert.match(html,/Model calls took 75% of the time/);
+  assert.match(html,/5 of 12 tool calls read stored results/);
+  assert.match(html,/Input averaged 35K tokens per model call, including cache/);
+  assert.doesNotMatch(summary,/Model calls took|tool calls read|Input averaged/);
+  assert.doesNotMatch(render({...usage,unreportedCalls:1}),/Input averaged/);
+  assert.doesNotMatch(render({...usage,timing:null}),/Model calls took|tool calls read/);
+  assert.doesNotMatch(render({...usage,modelCalls:0,totalTokens:0}),/Input averaged|Model calls took/);
+  assert.ok(index.includes('<script type="module" src="/usage-highlights.mjs"></script>'));
+  assert.ok(index.indexOf('src="/usage-highlights.mjs"')<index.indexOf('src="/app.js"'));
+});

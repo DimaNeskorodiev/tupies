@@ -181,6 +181,20 @@ test('missing observations, stale calls, unchanged tests, fabricated evidence an
   assert.equal((await listImprovements(f.store,f.bot.id)).items.length,0);
 });
 
+test('the display experiment cannot alter the timing calculation behind passing read-count examples',async t=>{
+  const f=await fixture(t),name='public/usage-highlights.mjs';
+  const original=await fs.readFile(new URL('../'+name,import.meta.url),'utf8');
+  await fs.writeFile(path.join(f.root,name),original);
+  const {files}=await f.tools.execute(f.bot,'engine_source_list',{prefix:name});
+  const broken=original.replace('reads>=4','reads>=3').replace('100*modelMs','50*modelMs');
+  const item={path:name,exportName:'usageHighlights',input:{modelCalls:3,toolCalls:5,timing:{resultReads:3}},expected:{savedReads:3}};
+  await assert.rejects(verifyEngineCandidate({experiment:'paging',dependencies:[],
+    changes:[{path:name,sha256:files[0].sha256,oldText:original,newText:broken}],
+    tests:[item,{...item,input:{modelCalls:1,toolCalls:1,timing:{resultReads:1}},expected:{}}]},
+    {root:f.root}),/built-in product check failed/);
+  assert.equal(await fs.readFile(path.join(f.root,name),'utf8'),original);
+});
+
 test('built-in checks catch a broken failure guard despite passing author examples, before the change enters review',async t=>{
   const f=await experimentFixture(t),name='lib/routine-delivery.mjs';
   const original=await fs.readFile(new URL('../lib/routine-delivery.mjs',import.meta.url),'utf8');
@@ -197,4 +211,62 @@ test('built-in checks catch a broken failure guard despite passing author exampl
   assert.equal(result.verification.comparison.productChecks,4);
   assert.equal(result.verification.fullSuite,false);
   assert.equal(await fs.readFile(path.join(f.root,name),'utf8'),original);
+});
+
+test('the installed guide never blocks the public UI catalog or becomes an editable source',async t=>{
+  const f=await fixture(t),guide='public/guide-content.js',module='public/reading.js';
+  await fs.copyFile(new URL('../public/guide-content.js',import.meta.url),path.join(f.root,guide));
+  await fs.writeFile(path.join(f.root,module),'export const rows = n => n + 1;\n');
+  const list=()=>f.tools.execute(f.bot,'engine_source_list',{prefix:'public/'});
+  const catalog=await list();
+  assert.deepEqual(catalog.files.map(row=>row.path),[module]);assert.equal(catalog.total,1);
+  assert.equal(catalog.nextOffset,null);
+  // Even a small generated fixture stays out of the editor and its dependencies.
+  await fs.writeFile(path.join(f.root,guide),'export const rows = n => n + 1;\n');
+  const sha256=catalog.files[0].sha256;
+  assert.deepEqual(await list(),catalog);
+  for(const name of [guide,'public/Guide-Content.js']){
+    await assert.rejects(f.tools.execute(f.bot,'engine_source_read',{path:name,sha256}),error=>error.status===403);
+    await assert.rejects(f.build({...f.args,changes:[{path:name,sha256,oldText:'n + 1',newText:'n + 2'}],tests:[]}),error=>error.status===403);
+    await assert.rejects(f.build({...f.args,dependencies:[{path:name,sha256}]}),error=>error.status===403);
+  }
+  const created=await f.build({...f.args,changes:[{path:module,sha256,oldText:'n + 1',newText:'n + 2'}],
+    tests:[{path:module,exportName:'rows',input:12,expected:14}]});
+  assert.equal(created.verification.tests[0].passed,true);
+  assert.equal(await fs.readFile(path.join(f.root,module),'utf8'),'export const rows = n => n + 1;\n');
+});
+
+test('listing isolates oversize and unreadable text with an explicit count and stable offsets',async t=>{
+  const f=await fixture(t),prefix='public/',limit=512*1024;
+  const list=offset=>f.tools.execute(f.bot,'engine_source_list',{prefix,offset});
+  const names=Array.from({length:67},(_,i)=>prefix+'page-'+String(i).padStart(2,'0')+'.js');
+  const data=i=>i===0?'x'.repeat(limit+1):i===1?Buffer.from([0xff,0xff]):i===2?'x\0x':i===3?'x'.repeat(limit):'export const a=1;';
+  for(const [i,name] of names.entries())await fs.writeFile(path.join(f.root,name),data(i));
+  const first=await list(0),last=await list(first.nextOffset);
+  assert.equal(first.total,67);assert.equal(first.nextOffset,64);assert.equal(last.nextOffset,null);
+  assert.equal(first.unavailable,3);assert.equal(first.files[0].bytes,limit);
+  assert.deepEqual([...first.files,...last.files].map(row=>row.path),names.slice(3));
+  assert.doesNotMatch(JSON.stringify(first),/page-0[012]\.js/);
+  const read=i=>f.tools.execute(f.bot,'engine_source_read',{path:names[i],sha256:'0'.repeat(64)});
+  await assert.rejects(read(0),error=>error.status===413);
+  for(const i of [1,2])await assert.rejects(read(i),error=>error.status===400);
+  for(let i=3;i<64;i++)await fs.writeFile(path.join(f.root,names[i]),'x\0x');
+  const empty=await list(0);assert.equal(empty.files.length,0);assert.equal(empty.unavailable,64);
+  assert.equal(empty.nextOffset,64);assert.deepEqual(await list(empty.nextOffset),last);
+});
+
+test('an installed source page can be reassembled without splitting a non-BMP character',async t=>{
+  const f=await fixture(t),name='public/long.js';
+  const text='a'.repeat(15999)+'😀'+'b'.repeat(16000)+'🗓️';
+  await fs.writeFile(path.join(f.root,name),text);
+  const listing=await f.tools.execute(f.bot,'engine_source_list',{prefix:name});
+  const read=offset=>f.tools.execute(f.bot,'engine_source_read',{path:name,sha256:listing.files[0].sha256,offset});
+  let offset=0,result='';
+  do {
+    const part=await read(offset);
+    assert.ok(part.content.length>0 && part.content.length<=16000 && part.content.isWellFormed());
+    result+=part.content;offset=part.nextOffset;
+  }while(offset!==null);
+  assert.equal(result,text);
+  await assert.rejects(read(16000),error=>error.status===400);
 });

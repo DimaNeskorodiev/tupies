@@ -122,11 +122,13 @@ test('the routine blocks workspace writes, raw run history and unrelated candida
   const f=await fixture(t,{responses:[
     step('write','tool_call',{name:'workspace_write',arguments:{path:'unauthorized.txt',content:'no'}}),
     step('runs','runs_inspect',{}),step('other','engine_candidate_build',{experiment:'paging'}),
-    step('generic','engine_candidate_build',{}),step('unrelated','engine_candidate_build',{experiment:'empty_response',changes:[{path:'lib/unrelated.mjs'}]}),done(),
+    step('generic','engine_candidate_build',{}),step('unrelated','engine_candidate_build',{experiment:'empty_response',changes:[{path:'lib/unrelated.mjs'}]}),
+    step('wrong-display','engine_candidate_build',{experiment:'empty_response',changes:[{path:'public/usage-highlights.mjs'}]}),done(),
   ]});
   const run=await f.run();
   assert.equal(run.status,'failed');assert.match(run.error,/no verified candidate/);assert.ok(!f.cursor());
-  assert.equal(run.workRecords.filter(row=>row.status==='failed').length,5);
+  assert.equal(run.workRecords.filter(row=>row.status==='failed').length,6);
+  assert.equal(run.workRecords.find(row=>row.callId==='wrong-display')?.errorCode,'denied');
   assert.doesNotMatch(JSON.stringify(f.requests),/PRIVATE-|job_private/);
   assert.equal((await listImprovements(f.store,botId)).items.length,0);
   await assert.rejects(f.engine.tools.execute(f.store.state.bots[0],'workspace_read',{path:'unauthorized.txt'}));
@@ -168,4 +170,27 @@ test('changing permissions or installed source during a review leaves the findin
 test('product reviews are bounded and cannot be configured to hide failed investigations',()=>{
   assert.throws(()=>validateRoutine({...routine,limits:{mode:'autonomous'}}),/explicit/);
   assert.throws(()=>validateRoutine({...routine,notifyOnChange:true}),/filter/);
+});
+
+test('paging reviews can demonstrate a UI correction only in the matching usage helper',async t=>{
+  const records=issues().map(r=>({...r,status:'completed',failure:undefined,metering:{timing:{resultReads:7}}}));
+  const f=await fixture(t,{records}),file='public/usage-highlights.mjs';
+  const base=await fs.readFile(new URL('../'+file,import.meta.url),'utf8');
+  await fs.writeFile(path.join(f.root,file),base);
+  const review=f.review();
+  assert.ok(review.findings.find(item=>item.key==='paging').paths.includes(file));
+  const sha256=(await f.engine.tools.execute(f.store.state.bots[0],'engine_source_list',{prefix:file})).files[0].sha256;
+  const oldText='reads>=4',newText='reads>=3';
+  const item={path:file,exportName:'usageHighlights',input:{modelCalls:3,toolCalls:5,timing:{resultReads:3}},expected:{savedReads:3}};
+  const candidate={experiment:'paging',title:'Explain repeat reads',summary:'Synthetic UI comparison only.',
+    changes:[{path:file,sha256,oldText,newText}],dependencies:[],tests:[item,{...item,input:{modelCalls:2,toolCalls:1,timing:{resultReads:1}},expected:{}}]};
+  f.responses.push(step('list','engine_source_list',{prefix:file}),step('read','engine_source_read',{path:file,sha256}),step('propose','engine_candidate_build',candidate),done('One display proposal.'));
+  const run=await f.run();
+  assert.equal(run.status,'completed',run.error);
+  const list=await listImprovements(f.store,botId);assert.equal(list.items.length,1);
+  const comparison=list.items[0].checks.comparison;
+  assert.equal(comparison.issue,'paging');assert.equal(comparison.corrected,1);
+  assert.equal(comparison.preserved,1);assert.ok(comparison.productChecks>=4);
+  assert.equal(await fs.readFile(path.join(f.root,file),'utf8'),base);
+  assert.equal((await f.run()).status,'skipped');assert.equal(f.requests.length,4);
 });
