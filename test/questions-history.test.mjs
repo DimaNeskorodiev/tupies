@@ -155,6 +155,7 @@ test('session_read returns the message with neighbours from the same conversatio
   assert.equal(read.where,'team room "Launch"');assert.deepEqual(read.before,[]);assert.deepEqual(read.after.map(item=>item.messageId),['message_room_reply']);
   const chat=sessionRead(state,context,{messageId:'message_budget_reply',before:1,after:1});
   assert.deepEqual(chat.before.map(item=>item.messageId),['message_budget']);assert.equal(chat.after[0].messageId,'message_filler0');
+  state.messages.bot_atlas.push({id:'message_long_request',role:'user',content:'Give the complete text.',createdAt:at(9),runId:'run_e',source:'chat'});
   state.messages.bot_atlas.push({id:'message_long',role:'assistant',content:'x'.repeat(9000),createdAt:at(9),runId:'run_e'});
   const first=sessionRead(state,context,{messageId:'message_long',after:0});
   assert.equal(first.message.content.length,6000);assert.equal(first.message.nextOffset,6000);
