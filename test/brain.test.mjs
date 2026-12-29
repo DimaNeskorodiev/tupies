@@ -138,3 +138,85 @@ test('hostile headings and frontmatter parse in linear time with the same sectio
   assert.equal(body,`# a${spaces}b\n\nkept\n\nAdded.\n`);
   assert.equal(appendToBody('## Plan ##\n\nFirst.\n\n## Other\n\nx\n','Second.','plan'),'## Plan ##\n\nFirst.\n\nSecond.\n\n## Other\n\nx\n');
 });
+
+test('Brain pages advance along a very long line without losing a Unicode character at the edge',async t=>{
+  const {brain,execute}=await fixture(t);
+  await fs.mkdir(brain,{recursive:true});
+  const body='a'.repeat(11999)+'🗓️'+'b'.repeat(13000)+' unique end\nFinal decision.';
+  await fs.writeFile(path.join(brain,'long.md'),body);
+  let page=await execute('brain_read',{path:'long'}),complete='',pages=0;
+  assert.equal(page.nextOffset,1);
+  while(true) {
+    assert.ok(++pages<=4,'a long line must advance');
+    assert.equal(page.content.isWellFormed(),true);
+    complete+=page.content;
+    if(page.nextOffset===null)break;
+    page=await execute('brain_read',{path:'long',offset:page.nextOffset,column:page.nextColumn});
+  }
+  assert.equal(complete,body);
+  await assert.rejects(execute('brain_read',{path:'long',offset:1,column:12001}),/character|column/i);
+});
+
+test('literal note search uses the whole selected revision, exact line locations and a bounded cursor',async t=>{
+  const {brain,execute}=await fixture(t);
+  await execute('brain_write',{path:'projects/launch',aliases:['Крижана зірка'],content:'Project background.'});
+  const file=path.join(brain,'projects/launch.md');
+  await fs.appendFile(file,'\n'+'old background '.repeat(1300)+'\nПідсумок [V2.0] щосереди. [v2.0]\nDo not match V2X0\nDecision [v2.0] Friday.\n');
+  const args={query:'[v2.0]',path:'[[Крижана зірка]]',limit:1};
+  const source=await fs.readFile(file,'utf8');
+  const first=await execute('brain_search',args);
+  assert.equal(first.path,'projects/launch.md');assert.equal(first.partial,true);
+  assert.equal(first.results.length,1);assert.equal(first.truncated,true);
+  assert.equal(first.results[0].column,10);
+  assert.equal(first.results[0].line,source.slice(0,source.indexOf('[V2.0]')).split('\n').length);
+  assert.ok(JSON.stringify(first).length<1200);assert.match(first.results[0].snippet,/\[V2\.0\] щосереди/);
+  assert.equal(first.sha256,undefined);assert.equal(first.content,undefined);
+  const second=await execute('brain_search',{...args,cursor:first.nextCursor});
+  assert.equal(second.results[0].line,first.results[0].line);
+  assert.ok(second.results[0].column>first.results[0].column);
+  const third=await execute('brain_search',{...args,cursor:second.nextCursor});
+  assert.match(third.results[0].snippet,/Friday/);assert.equal(third.nextCursor,null);assert.equal(third.truncated,false);
+  const line=await execute('brain_read',{path:first.path,offset:third.results[0].line,column:third.results[0].column,limit:1});
+  assert.equal(line.content,'[v2.0] Friday.');
+  const nothing=await execute('brain_search',{path:first.path,query:'[missing]'});
+  assert.equal(nothing.results.length,0);assert.equal(nothing.nextCursor,null);
+  await assert.rejects(execute('brain_search',{...args,cursor:first.nextCursor,query:'Friday'}),/changed|cursor/i);
+  await fs.appendFile(file,'New decision');
+  await assert.rejects(execute('brain_search',{...args,cursor:first.nextCursor}),/changed|cursor/i);
+});
+
+test('note search keeps private paths, redaction and bounds even on dense results',async t=>{
+  const {store,brain,execute}=await fixture(t);
+  const canary='SENSITIVE-CANARY-FIXTURE-ONLY';
+  await store.mutate(state=>{state.connections=[{id:'secret',type:'openai',secret:store.seal(canary)}];});
+  await fs.mkdir(brain,{recursive:true});
+  await fs.writeFile(path.join(brain,'dense.md'),('Test 🧪 '+canary+' -> '+'\\'.repeat(280)+'\n').repeat(43));
+  const result=await execute('brain_search',{path:'dense',query:'test 🧪',limit:20});
+  assert.ok(result.truncated && result.nextCursor && result.results.length>0);
+  assert.ok(JSON.stringify(result).length<12000);
+  assert.ok(result.results.every(m=>m.snippet.isWellFormed()));
+  assert.doesNotMatch(JSON.stringify(result),/SENSITIVE|CANARY|FIXTURE-ONLY/);
+  assert.equal((await execute('brain_search',{path:'dense',query:'SENSITIVE'})).results.length,0);
+  for(const extra of [{path:'../../other'},{query:'   '},{tag:'x'},{folder:'x'},{cursor:'wrong'},{cursor:'a',path:undefined}])
+    await assert.rejects(execute('brain_search',{path:'dense',query:'test',...extra}));
+  await fs.symlink(path.join(brain,'dense.md'),path.join(brain,'alias.md'));
+  await assert.rejects(execute('brain_search',{path:'alias',query:'test'}),/Symbolic links/);
+});
+
+
+test('Brain redacts before cutting snippets, recall and a page across a credential boundary',async t=>{
+  const {store,bot,tools,brain,execute}=await fixture(t);
+  const marker='PRIVATE-BOUNDARY-FIXTURE-ONLY';
+  await store.mutate(state=>{state.connections=[{id:'secret',type:'openai',secret:store.seal(marker)}];});
+  await fs.mkdir(brain,{recursive:true});
+  const body=['Mercury '+'.'.repeat(260)+marker+' tail','Mercury '+'.'.repeat(370)+marker+' tail'].join('\n');
+  await fs.writeFile(path.join(brain,'mercury.md'),body);
+  const search=await execute('brain_search',{query:'mercury'});
+  const recall=await tools.recall(bot,{query:'mercury',maxChars:400});
+  assert.equal(search.results.length,1);assert.equal(recall.notes.length,1);
+  assert.doesNotMatch(search.results[0].snippet+recall.notes[0].excerpt,/PRIVATE|BOUNDARY|FIXTURE-ONLY/);
+  await fs.writeFile(path.join(brain,'long.md'),'a'.repeat(11992)+marker+' 🧪');
+  const first=await execute('brain_read',{path:'long'});
+  const more=await execute('brain_read',{path:'long',offset:first.nextOffset,column:first.nextColumn});
+  assert.equal(first.content+more.content,'a'.repeat(11992)+'[redacted] 🧪');
+});

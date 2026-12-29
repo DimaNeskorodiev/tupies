@@ -36,13 +36,16 @@ test('actual sync conflict copies never bypass active managed knowledge or rollb
   const search=()=>tools.execute(bot,'brain_search',{query:'Conflict fixture canonical targets'});
   assert.deepEqual((await search()).results.map(item=>item.path),[unit.path]);
   assert.deepEqual((await tools.recall(bot,{query:quote})).notes.map(item=>item.path),[unit.path]);
+  assert.ok((await tools.execute(bot,'brain_search',{query:quote,path:unit.path})).results.length);
   for(const copy of copies.slice(0,2)){
+    await assert.rejects(tools.execute(bot,'brain_search',{path:relative(copy),query:quote}),/not active/);
     await assert.rejects(tools.execute(bot,'brain_read',{path:relative(copy)}),/not active/);
     await assert.rejects(brainNote(context,{path:relative(copy)}),/not active/);
   }
   // The longer, truncated stem also exceeds the existing direct-note path cap.
   await assert.rejects(tools.execute(bot,'brain_read',{path:relative(copies[2])}),error=>error.status===400);
   await service.rollback(bot.id,published.id);
+  await assert.rejects(tools.execute(bot,'brain_search',{path:unit.path,query:quote}),error=>error.status===404);
   assert.equal((await search()).results.length,0);
   assert.equal((await tools.recall(bot,{query:quote})).notes.length,0);
   // The owner can still inspect all conflict bytes through ordinary Files.
