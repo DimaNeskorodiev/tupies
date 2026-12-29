@@ -1,5 +1,10 @@
 # Tupies — project context
 
+## Chat recovery and previous-chat context — 29 December 2026
+
+- `lib/chat-recovery.mjs` separates direct requests and replies from the multi-chat display transcript. `lib/store.mjs` imports eligible legacy text only for pre-v2 data. An absent current history stays absent until it arrives or the bot uses the chat.
+- `lib/sessions.mjs` filters recognizable old copies at request and compaction time. `lib/chat-sessions.mjs` validates the previous chat before use. `lib/history.mjs` waits for a source request before using an otherwise unscoped reply with a run id. No additional inference, chat deletion or new sync schema. See [Context](docs/context.md) and `test/chat-recovery.test.mjs`.
+
 ## Workshop source discovery — 29 December 2026
 
 - `lib/engine-workshop.mjs` excludes the generated guide, reports unavailable entries separately and advances past every inspected path. Read and candidate limits remain 512 KiB per file. Use the returned offsets on both listing and reading. [Workshop](docs/tool-workshop.md) describes the scope and the separate owner review.
