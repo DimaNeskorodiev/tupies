@@ -39,13 +39,17 @@ The notes folder is an ordinary folder of Markdown files in the bot's private wo
 
 | Tool | Behaviour |
 | --- | --- |
-| `brain_search` | Ranks notes for a query (BM25 over titles, aliases, tags, headings and text). Inflected forms match through a shared word stem, for example *projects/project* or *проєкту/проєкт*. Well-linked notes get a small boost. Filters by tag (including nested tags) and folder. An empty query lists recently updated notes. Returns snippets, link counts and backlink counts. |
-| `brain_read` | Paged note content with its full-note sha256, tags, aliases, type, resolved outgoing links and backlinks. |
+| `brain_search` | Ranks notes for a query (BM25 over titles, aliases, tags, headings and text). Inflected forms match through a shared word stem, for example *projects/project* or *проєкту/проєкт*. Well-linked notes get a small boost. Filters by tag (including nested tags) and folder. An empty query lists recently updated notes. Returns snippets, link counts and backlink counts. For a literal phrase in one note, provide `path` and `query` together. |
+| `brain_read` | Paged note content with its full-note sha256, tags, aliases, type, resolved outgoing links and backlinks. Continue with `offset` set to `nextOffset` and `column` set to `nextColumn`, even when a page ends in the middle of a line. |
 | `brain_write` | Creates a note, or replaces it entirely when given the current `expectedSha256` from `brain_read`. A note that changed after it was read is never overwritten. |
 | `brain_append` | Adds Markdown at the end of a note or at the end of a named section. Creates the note or section when missing. List items join the existing list. Appends to one note run one at a time. |
 | `brain_links` | With a path: linked notes up to depth 2 and unresolved links. Without one: tag counts, most-linked notes, orphan notes and unresolved links, for maintenance. |
 
 Search, read and link exploration are read-only and can run in parallel with other read tools.
+
+To find one detail in a long note, the bot can call `brain_search` with `{"path":"projects/launch","query":"approved date"}`. This mode also accepts a note alias. It finds a literal phrase on a single line, ignoring case. It returns short excerpts with one-based line and column numbers in the redacted note. The column counts UTF-16 code units. Use `nextCursor` as `cursor` with the same path and query for more matches. Restart the search if the note changes.
+
+A phrase may be missing even when the note discusses the topic in other words. Use the regular search for other wording, `brain_read` for nearby context and exceptions, and the complete note before replacing it. An excerpt provides no replacement hash.
 
 ## Permissions and limits
 

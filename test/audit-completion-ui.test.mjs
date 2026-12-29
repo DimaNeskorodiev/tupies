@@ -81,12 +81,13 @@ test('memory provenance is a collapsed escaped origin disclosure, and legacy fac
 });
 
 test('last context details show measured categories, history selection and recoverable reads without a billing claim',async t=>{
-  const h=profile(t,{runs:[{id:'measured',status:'completed',task:'Review sources.',diagnostics:{context:{tokens:800,parts:{conversation:100,results:450,system:200,reference:50,extra:'<img src=x>'},history:{selected:7,available:72,partial:2},reads:{excerpted:9}},memory:{selected:2,total:2,historyCount:1,noteCount:3,autoRefreshes:2}}}]});
+  const h=profile(t,{runs:[{id:'measured',status:'completed',task:'Review sources.',diagnostics:{context:{tokens:800,parts:{conversation:100,results:450,system:200,reference:50,extra:'<img src=x>'},history:{selected:7,available:72,partial:2},reads:{excerpted:9},setup:{tools:6,actions:3}},memory:{selected:2,total:2,historyCount:1,noteCount:3,autoRefreshes:2}}}]});
   await h.show();const details=h.doc.querySelector('[data-task-evidence]');
   assert.equal(details.open,false);assert.equal(details.querySelector('img'),null);
   assert.match(details.textContent,/Tool results 450 · Instructions 200/);
   assert.match(details.textContent,/7 of 72 text messages \(2 shortened\)/);
   assert.match(details.textContent,/9 older reads shown as excerpts/);
+  assert.match(details.textContent,/Repeat check started with 6 tool definitions and 3 service schemas/);
   assert.match(details.textContent,/3 notes and 1 earlier message/);
   assert.doesNotMatch(details.textContent,/charge|billed|saved tokens/);
 });

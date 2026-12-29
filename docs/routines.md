@@ -17,6 +17,14 @@ Turn on **Only message me about changes** to let a bot finish a successful check
 
 For older routines, Tupies recognizes some explicit instructions to stay silent when nothing changes. Set the switch yourself to override that interpretation. The current bot, model and reasoning settings still apply.
 
+## How repeated checks start
+
+A bot with Memory can start a repeated check with a short list of tool definitions it recently used on the same routine. This can save a few steps spent looking up tools. In the bot’s run history, open the context details to see how many definitions and service schemas were available on the last step.
+
+Tupies looks back through up to four successful checks with matching instructions, model and tool settings. It checks each suggested service schema against the current local catalog. A failed check interrupts the sequence. A changed setup, a full context or a request for the full tool group can remove the shortcut. Small model windows, Maximum context and routines with saved steps use ordinary discovery.
+
+The list contains no earlier call arguments, results or approvals. The bot still needs to check the source. It can always look up other tools that it has permission to use.
+
 ## Work until done
 
 **Advanced execution → Execution** defaults to **Work until done** (`limits.mode:"autonomous"`). The same default applies to ordinary chat tasks. Autonomous work has no lifetime time, model-turn or tool-call cap. Old numeric settings such as 30 minutes / 50 turns / 200 tool calls do not silently select a bounded run.

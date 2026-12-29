@@ -1,5 +1,10 @@
 # Tupies — project context
 
+## Repeated checks and precise note reads — 29 December 2026
+
+- `lib/routine-setup.mjs` offers a small selection of current tool schemas to the same bot on a matching routine. The Engine checks current permissions and exact singleton catalog digests, drops optional hints under context pressure and always requires fresh evidence for silent delivery. Only the counts are added to task diagnostics. See [Routines](docs/routines.md) and [Development](docs/development.md).
+- `brain_search` accepts a note path and literal phrase. Its short excerpts include positions in the redacted text. `brain_read` now accepts both coordinates of the next page, including inside long Unicode lines. See [Memory](docs/memory.md).
+
 ## Product improvement reviews — 28 December 2026
 
 - `lib/improvement-report.mjs` summarizes repeated problems from local run counters for the owner and the optional Engine workshop view of `runs_inspect`. Labelled releases keep a local workload fingerprint for matched comparisons. Ordinary chats get no new review call.
